@@ -110,8 +110,10 @@
     out, and argues that keyset pagination should be the default for any list that can grow, keeping OFFSET/FETCH
     only for small, bounded result sets where users really need to jump to page N, with execution plans
     and the EF Core code for both.
-  status: pending
+  status: done
   auto: true
+  done_on: '2026-11-30'
+  slug: offset-vs-keyset-pagination-sql-server-ef-core
 - topic: Azure Container Apps or App Service? We Moved an API Twice to Find Out.
   track: azure
   format: versus

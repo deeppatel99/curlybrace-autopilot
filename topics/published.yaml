@@ -1,6 +1,16 @@
 # Articles already live on Medium (newest first). Kept current from the RSS feed.
 # The planner never repeats these; the writer links related ones.
 
+- date: '2026-11-26'
+  title: I Built a Robot That Runs My YouTube Shorts Channel. It Still Asks Me Before It Posts.
+  subtitle: ShortPilot is a free, open-source tool that finds a trending topic, writes a researched script, animates a vertical
+    video and publishes it…
+  url: https://medium.com/@thecurlybrace/i-built-a-robot-that-runs-my-youtube-shorts-channel-it-still-asks-me-before-it-posts-bb0c5492a307
+- date: '2026-11-23'
+  title: .NET 11 and Your .NET 10 LTS Lose Support the Same Day. Should You Move?
+  subtitle: An STS release now ends support the same day as the LTS before it, so the real cost is one extra upgrade before
+    .NET 12, and only some of…
+  url: https://medium.com/@thecurlybrace/net-11-and-your-net-10-lts-lose-support-the-same-day-should-you-move-c14185c720f9
 - date: '2026-11-16'
   title: Your OrderId Is Just a Guid. Nothing Stops You Passing a CustomerId.
   subtitle: Strongly typed IDs turn a silent wrong-order refund into a compile error, and wiring them through EF Core, JSON
