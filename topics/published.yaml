@@ -1,6 +1,11 @@
 # Articles already live on Medium (newest first). Kept current from the RSS feed.
 # The planner never repeats these; the writer links related ones.
 
+- date: '2026-11-30'
+  title: Page 1 Is Instant. Page 5,000 Times Out. OFFSET vs Keyset Pagination.
+  subtitle: Why OFFSET gets slower with every page, why keyset pagination doesn’t, and the one case where OFFSET is still
+    the right call.
+  url: https://medium.com/@thecurlybrace/page-1-is-instant-page-5-000-times-out-offset-vs-keyset-pagination-c1a56dcd5a60
 - date: '2026-11-26'
   title: I Built a Robot That Runs My YouTube Shorts Channel. It Still Asks Me Before It Posts.
   subtitle: ShortPilot is a free, open-source tool that finds a trending topic, writes a researched script, animates a vertical

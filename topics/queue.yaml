@@ -121,8 +121,10 @@
     Apps and then partly back, and argues that App Service is still the right home for a plain web API
     while Container Apps wins only when you need scale-to-zero, KEDA event scaling or several cooperating
     containers, comparing cold starts, cost, deployment slots and networking.
-  status: pending
+  status: done
   auto: true
+  done_on: '2026-12-07'
+  slug: azure-container-apps-vs-app-service-web-api
 - topic: Our Distributed Trace Stopped at the Service Bus. OpenTelemetry Wasn't Broken. Our Propagation
     Was.
   track: devops
