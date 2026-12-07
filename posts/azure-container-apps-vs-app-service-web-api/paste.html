@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Your Web API Doesn&#x27;t Need Container Apps. App Service Is Still Its Home.</title>
+<meta name="description" content="Container Apps earns its place with scale-to-zero, queue-driven scaling and independently scaled services. For a plain ASP.NET Core API, it mostly adds work.">
+<style>
+body{max-width:740px;margin:40px auto;padding:0 20px;font:19px/1.65 Georgia,serif;color:#1a1a1a;background:#fff}
+h1{font:700 40px/1.2 -apple-system,Segoe UI,Inter,sans-serif;margin:0 0 8px}
+h2{font:700 26px/1.3 -apple-system,Segoe UI,Inter,sans-serif;margin:40px 0 10px}
+h2.sub{font-weight:400;color:#6b6b6b;font-size:22px;margin-top:0}
+img{max-width:100%;height:auto;display:block;margin:28px auto;border-radius:6px}
+pre{background:#f4f4f4;padding:16px;overflow:auto;border-radius:4px;font-size:15px;line-height:1.5}
+code{font-family:Menlo,Consolas,monospace;font-size:.88em}
+blockquote{border-left:3px solid #1a1a1a;margin:0;padding-left:20px;font-style:italic}
+hr{border:0;text-align:center;margin:36px 0}hr:after{content:"...";letter-spacing:.6em;color:#999}
+.banner{font:14px/1.5 -apple-system,Segoe UI,sans-serif;background:#fff7d6;border:1px solid #e6d27a;padding:12px 16px;border-radius:6px;margin-bottom:30px;user-select:none;-webkit-user-select:none}
+.banner button{font:600 16px -apple-system,Segoe UI,sans-serif;background:#1a8917;color:#fff;border:0;border-radius:20px;padding:10px 22px;cursor:pointer;margin-right:12px}
+.banner a{color:#1a1a1a}
+</style></head><body>
+<div class="banner">
+<button id="copy" onclick="copyArticle()">Copy article</button>
+<a href="https://medium.com/new-story" target="_blank" rel="noopener">Open a new Medium story &#8599;</a>
+<div id="msg" style="margin-top:8px">Copies title, text, images, GIFs and code. Then paste into the new story.</div>
+</div>
+<script>
+function copyArticle() {
+  var a = document.querySelector('article'), sel = getSelection(), r = document.createRange();
+  var msg = function (t) { document.getElementById('msg').textContent = t; };
+  var done = 'Copied! Paste it into the new Medium story (Ctrl+V, or long-press then Paste on mobile).';
+  r.selectNodeContents(a); sel.removeAllRanges(); sel.addRange(r);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  sel.removeAllRanges();
+  if (ok) return msg(done);
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([a.innerHTML], {type: 'text/html'}),
+      'text/plain': new Blob([a.innerText], {type: 'text/plain'})
+    })]).then(function () { msg(done); }, function () { msg('Copy was blocked. Select the article and copy it manually.'); });
+  } else msg('Copy is not supported here. Select the article and copy it manually.');
+}
+</script>
+<article>
+<h1>Your Web API Doesn&#x27;t Need Container Apps. App Service Is Still Its Home.</h1>
+<h2 class="sub">Container Apps earns its place with scale-to-zero, queue-driven scaling and independently scaled services. For a plain ASP.NET Core API, it mostly adds work.</h2>
+<p><img alt="Your Web API Doesn't Need Container Apps. App Service Is Still Its Home." src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/azure-container-apps-vs-app-service-web-api/images/01-cover.png" /></p>
+<p>Picture a team that moved its orders API and two queue workers from App Service to Container Apps over a quarter. The reasons sounded good: containers, KEDA, pay only for what you use.</p>
+<p>Monday, 9:02 a.m. The first request of the week hangs while a replica starts. Nobody had set a minimum replica count.</p>
+<p>Tuesday's release. A second revision, a traffic split nobody quite trusts, and a wiki page titled "How do we roll back now?"</p>
+<p>Six weeks later the API goes back to App Service. The workers stay where they are.</p>
+<p>That team didn't fail. It found out, the expensive way, which workload each platform is built for. This article covers which host to pick, and which question to ask before you pick it.</p>
+<h2>A taxi rank and a leased office</h2>
+<p>App Service is a leased office. You pay rent for the plan whether anyone is at their desk, and when someone walks in at 9 a.m. the lights are already on. Your app runs on the instances you are paying for. Scale-out exists, and autoscale rules can even read a Service Bus queue's message count, but they scale the whole plan, never go below one instance, and react more slowly.</p>
+<p>Container Apps is a taxi rank with a dispatcher. When passengers queue up, cars arrive. At 3 a.m., with nobody waiting, there are no cars, and you pay nothing. The first passenger after a quiet spell waits for a car to be sent.</p>
+<p>The dispatcher is <a href="https://learn.microsoft.com/en-us/azure/container-apps/scale-app">KEDA</a>. By default a container app has a minimum of 0 replicas and a maximum of 10, with an HTTP scale rule. Custom rules (Service Bus, Event Hubs, Kafka, Redis, CPU, memory) poll their source every 30 seconds. After the last event there is a 300-second cooldown before the app scales back to zero.</p>
+<p>That is the whole decision. Is your workload a steady stream of passengers or a bursty queue?</p>
+<h2>Side by side, on what actually decides it</h2>
+<p><img alt="App Service vs Container Apps for an ASP.NET Core API" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/azure-container-apps-vs-app-service-web-api/images/02-table-1.png" /></p>
+<p>Two of those rows deserve more than a table cell.</p>
+<p><strong>Cost.</strong> On the Consumption plan, the <a href="https://learn.microsoft.com/en-us/azure/container-apps/billing">Container Apps free grant</a> is 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription per month. That's 50 vCPU-hours. Set <code>minReplicas: 1</code> on a 0.5 vCPU API so Monday mornings stay fast, and that one replica runs for 2,592,000 seconds in a 30-day month: 1,296,000 vCPU-seconds, more than seven times the grant. Replicas sitting at the minimum are billed at a lower idle rate. A replica serving traffic is billed at the full active rate. An always-on App Service plan bills around the clock too, so this isn't a case that Container Apps costs more. It's that the scale-to-zero saving disappears the moment you turn scale-to-zero off.</p>
+<p><strong>Networking.</strong> In Container Apps you bring the VNet when you create the environment. It needs a dedicated subnet (at least <code>/27</code> for workload-profile environments), and <a href="https://learn.microsoft.com/en-us/azure/container-apps/custom-virtual-networks">you can't resize that subnet later</a>. With a custom VNet, you also pay for the managed load balancer and public IPs. App Service isn't free of constraints here: its <a href="https://learn.microsoft.com/en-us/azure/app-service/overview-vnet-integration">integration subnet</a> can't be resized after assignment either, every app in a plan shares the plan's integration subnet, and integration covers outbound traffic only. The real difference is that an App Service app can disconnect and move to a new subnet, while a Container Apps environment keeps its subnet for life.</p>
+<h2>The same release, two ways</h2>
+<p>Here's how you ship version 1.4.0 of the API to 10% of users and keep a quick way back.</p>
+<p>On App Service, you deploy to a staging slot. Production stays the swap target:</p>
+<pre>az webapp config appsettings set --resource-group rg-orders --name orders-api \<br>  --slot staging --settings WEBSITE_SWAP_WARMUP_PING_PATH=/healthz<br>&nbsp;<br>az webapp deploy --resource-group rg-orders --name orders-api \<br>  --slot staging --src-path ./publish.zip --type zip<br>&nbsp;<br>az webapp traffic-routing set --resource-group rg-orders --name orders-api \<br>  --distribution staging=10<br>&nbsp;<br># Happy? Clear the canary split first, then swap. Unhappy? Swap the same two slots back.<br>az webapp traffic-routing clear --resource-group rg-orders --name orders-api<br>az webapp deployment slot swap --resource-group rg-orders --name orders-api \<br>  --slot staging --target-slot production</pre>
+<p>The <a href="https://learn.microsoft.com/en-us/azure/app-service/deploy-staging-slots">swap</a> warms every staging instance before it touches routing. If a warm-up fails, production is left alone. Rollback is the same swap again.</p>
+<p>On Container Apps, you switch to multiple-revision mode and split traffic by revision name:</p>
+<pre>az containerapp revision set-mode --name orders-api --resource-group rg-orders \<br>  --mode multiple<br>&nbsp;<br>az containerapp update --name orders-api --resource-group rg-orders \<br>  --image myacr.azurecr.io/orders-api:1.4.0 --revision-suffix v140<br>&nbsp;<br>az containerapp ingress traffic set --name orders-api --resource-group rg-orders \<br>  --revision-weight orders-api--v130=90 orders-api--v140=10</pre>
+<p>Neither is bad. Revisions are immutable snapshots, and labels give each one a stable URL, which is a cleaner model than slots. But a slot is a whole app with its own sticky settings and host name. Most .NET teams already have pipelines and runbooks built around it. Moving a plain API means rebuilding all of that, and at the end you get back the same release workflow you started with.</p>
+<p>There's one trap. Before you update, pin traffic to named revisions. If traffic is still set to "latest revision", the new revision takes all of it as soon as it's ready.</p>
+<h2>Where Container Apps clearly wins: the worker</h2>
+<p>Now the workload that the team left on Container Apps. The code is an ordinary <code>BackgroundService</code>, and it runs unchanged on either host:</p>
+<pre>using Azure.Identity;<br>using Azure.Messaging.ServiceBus;<br>using Microsoft.Extensions.Configuration;<br>using Microsoft.Extensions.DependencyInjection;<br>using Microsoft.Extensions.Hosting;<br>using Microsoft.Extensions.Logging;<br>&nbsp;<br>var builder = Host.CreateApplicationBuilder(args);<br>builder.Services.AddSingleton(_ =&gt; new ServiceBusClient(<br>    builder.Configuration[&quot;ServiceBus:Namespace&quot;]!, // sb-orders.servicebus.windows.net<br>    new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(<br>        builder.Configuration[&quot;AZURE_CLIENT_ID&quot;]!)))); // production: no credential chain<br>builder.Services.AddHostedService&lt;OrderWorker&gt;();<br>builder.Build().Run();<br>&nbsp;<br>sealed class OrderWorker(ServiceBusClient client, ILogger&lt;OrderWorker&gt; log) : BackgroundService<br>{<br>    protected override async Task ExecuteAsync(CancellationToken stoppingToken)<br>    {<br>        await using var processor = client.CreateProcessor(&quot;orders&quot;);<br>        processor.ProcessMessageAsync += args =&gt;<br>        {<br>            log.LogInformation(&quot;Processing order {Id}&quot;, args.Message.MessageId);<br>            return Task.CompletedTask; // AutoCompleteMessages is on by default<br>        };<br>        processor.ProcessErrorAsync += args =&gt;<br>        {<br>            log.LogError(args.Exception, &quot;Service Bus error&quot;);<br>            return Task.CompletedTask;<br>        };<br>&nbsp;<br>        await processor.StartProcessingAsync(stoppingToken);<br>        try { await Task.Delay(Timeout.Infinite, stoppingToken); }<br>        catch (OperationCanceledException) { }<br>        await processor.StopProcessingAsync(CancellationToken.None);<br>    }<br>}</pre>
+<p>The difference is in where it runs. On App Service, this runs as a WebJob (generally available on Linux <a href="https://azure.github.io/AppService/2025/05/01/Azure-App-Service-Webjobs-Linux-GA.html">since May 2025</a>). It needs Always On and scales with the plan's instance count. Autoscale rules can read the queue's message count, but they add instances to the whole plan, never go below one, and react more slowly. On Container Apps, the queue length drives this worker's replica count on its own, all the way down to zero:</p>
+<pre>az containerapp create --name orders-worker --resource-group rg-orders \<br>  --environment cae-orders --image myacr.azurecr.io/orders-worker:1.4.0 \<br>  --user-assigned &quot;$UAMI_ID&quot; --registry-server myacr.azurecr.io \<br>  --registry-identity &quot;$UAMI_ID&quot; \<br>  --env-vars AZURE_CLIENT_ID=&quot;$UAMI_CLIENT_ID&quot; \<br>             ServiceBus__Namespace=sb-orders.servicebus.windows.net \<br>  --min-replicas 0 --max-replicas 10 \<br>  --scale-rule-name orders-queue --scale-rule-type azure-servicebus \<br>  --scale-rule-metadata &quot;queueName=orders&quot; &quot;namespace=sb-orders&quot; &quot;messageCount=20&quot; \<br>  --scale-rule-identity &quot;$UAMI_ID&quot;</pre>
+<p>The identity needs AcrPull on the registry and Azure Service Bus Data Receiver on the namespace. Here, the scale rule uses the same identity as the code, so neither holds a connection string. (I covered the no-secrets setup in <a href="https://medium.com/@thecurlybrace/i-deleted-every-connection-string-from-our-azure-apps-managed-identity-did-the-rest-8313641344e4">I Deleted Every Connection String From Our Azure Apps</a>.)</p>
+<p>A worker that sits at zero overnight and goes to ten replicas when the nightly import lands is what Container Apps was built for. A few seconds of replica startup doesn't matter to a queue. It matters a lot to a user waiting on a page.</p>
+<p><img alt="A queue worker's day on Container Apps" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/azure-container-apps-vs-app-service-web-api/images/03-gif-flow-1.gif" /></p>
+<p>Two warnings. A worker without ingress depends entirely on its scale rule. If you remove the rule and leave <code>minReplicas</code> at 0, the docs are blunt: it scales to zero and has no way to start again. And ten replicas reading one queue means ten chances to see the same message twice, so the handler must be idempotent. (<a href="https://medium.com/@thecurlybrace/exactly-once-delivery-is-a-lie-a-vanished-message-taught-me-that-341b6816e87c">Exactly-Once Delivery Is a Lie</a> explains why.)</p>
+<h2>The decision rule</h2>
+<p>Use <strong>App Service</strong> when the workload is an HTTP API with steady traffic during business hours, your team already deploys with slots, and the "extra containers" are really sidecars: an OpenTelemetry collector, a local cache. App Service on Linux has supported <a href="https://learn.microsoft.com/en-us/azure/app-service/overview-sidecar">up to nine sidecars</a> next to the main container since November 2024.</p>
+<p>Use <strong>Container Apps</strong> when at least one of these is true:</p>
+<ul>
+<li>The workload is driven by a queue or stream and is idle for long periods.</li>
+<li>Scale-to-zero saves real money because traffic really does stop.</li>
+<li>You run several services that need to scale independently and find each other inside one environment.</li>
+</ul>
+<p>If each message batch is finite work, consider an event-driven Container Apps job instead of a long-running worker.</p>
+<p>Never move a plain, always-busy API to Container Apps and then set <code>minReplicas: 1</code> to hide the cold start. An always-on App Service plan bills around the clock too, so the problem isn't the bill. It's that you've switched off the one feature that set Container Apps apart, and you've lost slots and the release tooling you already knew.</p>
+<p>Mixing them is fine. API on App Service, workers on Container Apps, one Service Bus namespace between them. That's where the hypothetical team ended up, and it's the setup I'd choose first.</p>
+<h2>The common wrong choice, and what it costs</h2>
+<p>The wrong choice is almost always "Container Apps, because containers are modern." The cost isn't a dramatic outage. It's a series of small chores.</p>
+<p>You add a minimum replica count and give up the saving. You rewrite the release pipeline around revisions. You pick a subnet size you can't change, and must rebuild the environment to move. And if your API issues cookies or antiforgery tokens, it can start returning 400s as soon as a second replica appears, until you share the Data Protection key ring. App Service persists those keys to shared storage for you, for instances within one slot. Slots each get their own key ring, so if you swap slots, persist keys to Blob Storage and Key Vault on App Service too. On Container Apps you either turn on the built-in ASP.NET Core Data Protection option (ASP.NET Core 8.0.4 or later) or set up <a href="https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/scaling-aspnet-apps/scaling-aspnet-apps">Blob Storage and Key Vault</a> yourself.</p>
+<p>The honest counterpoint: App Service has real weaknesses too. You pay for the plan at 3 a.m. Its autoscale can use a Service Bus queue's message count, but it scales the whole plan, never goes below one instance, and reacts more slowly. Auto swap isn't supported on Linux. If your API traffic really does drop to nothing for hours, the taxi rank wins, and you should take the cold start on purpose.</p>
+<p><img alt="60-Second Revision" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/azure-container-apps-vs-app-service-web-api/images/04-revision.png" /></p>
+<blockquote>Container Apps scales to zero. That only helps a workload that's allowed to wait, so give it the queue and give the API a server that's already on.</blockquote>
+<p>Today, list every app you host and write one word next to each: "steady" or "bursty". Any steady API sitting on Container Apps with <code>minReplicas</code> of 1 or more is paying for a feature it can't use.</p>
+<p>Here's my position: a plain web API belongs on App Service, even in 2026. Would you move it back? Tell me I'm wrong.</p>
+<p><strong>Follow The Curly Brace for more backend war stories — no theory, only scars.</strong></p>
+</article></body></html>
