@@ -133,8 +133,10 @@
     so a failed order shows up as two unrelated traces, then follows the missing traceparent through message
     properties to the consumer and argues that you have to own context propagation across async boundaries
     yourself instead of trusting auto-instrumentation.
-  status: pending
+  status: done
   auto: true
+  done_on: '2026-12-14'
+  slug: your-trace-dies-at-the-service-bus-opentelemetry-isnt-broken-propagation-is
 - topic: We Exposed Our Internal API to Copilot as an MCP Server in C#. Authorization Was the Hard Part.
   track: ai
   format: build-log

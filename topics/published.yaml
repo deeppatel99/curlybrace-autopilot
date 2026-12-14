@@ -1,6 +1,10 @@
 # Articles already live on Medium (newest first). Kept current from the RSS feed.
 # The planner never repeats these; the writer links related ones.
 
+- date: '2026-12-08'
+  title: Your Web API Doesn’t Need Container Apps. App Service Is Still Its Home.
+  subtitle: Container Apps earns its place with scale-to-zero, queue-driven scaling and independently scaled services.
+  url: https://medium.com/@thecurlybrace/your-web-api-doesnt-need-container-apps-app-service-is-still-its-home-7d670f8ff26b
 - date: '2026-11-30'
   title: Page 1 Is Instant. Page 5,000 Times Out. OFFSET vs Keyset Pagination.
   subtitle: Why OFFSET gets slower with every page, why keyset pagination doesn’t, and the one case where OFFSET is still
