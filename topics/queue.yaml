@@ -144,5 +144,52 @@
     it, then walks through building it with the official C# MCP SDK, and argues that tool definitions
     take an afternoon while the real work is per-user auth, read-only scoping and audit logging, which
     is what stops an agent from becoming an unauthenticated admin console.
+  status: done
+  auto: true
+  done_on: '2026-12-15'
+  slug: exposing-your-api-to-copilot-over-mcp-authorization
+- topic: 'NemesIIS (CVE-2026-142748): A Crafted URL Can Run Code on Your .NET Framework App. Patch First,
+    Then Add the WAF Rule.'
+  track: azure
+  format: news
+  notes: Opens with the December 8 disclosure that a specially crafted request path can get ASP.NET dynamic
+    compilation on .NET Framework to run an unauthenticated attacker's code, and argues that teams must
+    patch and restart servers they host and update any third-party ASP.NET apps, treating the Front Door
+    and Application Gateway WAF rules as a stopgap that never replaces the patch.
+  status: pending
+  auto: true
+- topic: Our Health Check Said the Database Was Down, So Kubernetes Restarted Every Healthy Pod
+  track: aspnetcore
+  format: bug-hunt
+  notes: Opens with a 90-second SQL failover that turned into a 20-minute outage because the liveness
+    probe checked the database and the platform killed every replica together, and argues that liveness
+    should only answer whether the process is stuck while dependencies belong in readiness, using tagged
+    ASP.NET Core health checks.
+  status: pending
+  auto: true
+- topic: We Stopped Calling Database.Migrate() at Startup. Here's the Pipeline That Replaced It.
+  track: devops
+  format: build-log
+  notes: Opens with three replicas racing to apply the same EF Core migration during a rolling deploy
+    and one of them locking a table, then walks through building EF Core migration bundles, an idempotent
+    script review gate and expand/contract changes so schema and code ship separately without downtime.
+  status: pending
+  auto: true
+- topic: Who Changed This Row? Temporal Tables, CDC or Audit Triggers
+  track: sql
+  format: versus
+  notes: Opens with an auditor asking what a customer's credit limit was last March, and nobody can answer,
+    then compares temporal tables, change data capture and hand-written triggers on overhead, schema changes,
+    retention and recording who made the change, concluding that temporal tables should be the default
+    and CDC is only worth it when changes have to flow somewhere else.
+  status: pending
+  auto: true
+- topic: MediatR Went Commercial. Our 140 Handlers Didn't Need It Anyway.
+  track: design
+  format: versus
+  notes: Opens with a licence review that forced a team to count what MediatR actually did for them (mostly
+    one indirection and a few pipeline behaviors), then compares keeping it, swapping to a source-generated
+    alternative and plain injected handler classes with decorators, arguing that most teams should take
+    the plain classes and keep a mediator only where pipeline behaviors earn their keep.
   status: pending
   auto: true
