@@ -1,6 +1,63 @@
 # Articles already live on Medium (newest first). Kept current from the RSS feed.
 # The planner never repeats these; the writer links related ones.
 
+- date: '2026-12-08'
+  title: Your Web API Doesn’t Need Container Apps. App Service Is Still Its Home.
+  subtitle: Container Apps earns its place with scale-to-zero, queue-driven scaling and independently scaled services.
+  url: https://medium.com/@thecurlybrace/your-web-api-doesnt-need-container-apps-app-service-is-still-its-home-7d670f8ff26b
+- date: '2026-11-30'
+  title: Page 1 Is Instant. Page 5,000 Times Out. OFFSET vs Keyset Pagination.
+  subtitle: Why OFFSET gets slower with every page, why keyset pagination doesn’t, and the one case where OFFSET is still
+    the right call.
+  url: https://medium.com/@thecurlybrace/page-1-is-instant-page-5-000-times-out-offset-vs-keyset-pagination-c1a56dcd5a60
+- date: '2026-11-26'
+  title: I Built a Robot That Runs My YouTube Shorts Channel. It Still Asks Me Before It Posts.
+  subtitle: ShortPilot is a free, open-source tool that finds a trending topic, writes a researched script, animates a vertical
+    video and publishes it…
+  url: https://medium.com/@thecurlybrace/i-built-a-robot-that-runs-my-youtube-shorts-channel-it-still-asks-me-before-it-posts-bb0c5492a307
+- date: '2026-11-23'
+  title: .NET 11 and Your .NET 10 LTS Lose Support the Same Day. Should You Move?
+  subtitle: An STS release now ends support the same day as the LTS before it, so the real cost is one extra upgrade before
+    .NET 12, and only some of…
+  url: https://medium.com/@thecurlybrace/net-11-and-your-net-10-lts-lose-support-the-same-day-should-you-move-c14185c720f9
+- date: '2026-11-16'
+  title: Your OrderId Is Just a Guid. Nothing Stops You Passing a CustomerId.
+  subtitle: Strongly typed IDs turn a silent wrong-order refund into a compile error, and wiring them through EF Core, JSON
+    and routes takes under…
+  url: https://medium.com/@thecurlybrace/your-orderid-is-just-a-guid-nothing-stops-you-passing-a-customerid-ec501fc13cb6
+- date: '2026-11-11'
+  title: Your Pipeline’s Client Secret Will Expire. Workload Identity Federation Deletes It.
+  subtitle: How to move Azure DevOps and GitHub Actions to OIDC with scoped identities and exact subject claims, plus the
+    gotchas that will still…
+  url: https://medium.com/@thecurlybrace/your-pipelines-client-secret-will-expire-workload-identity-federation-deletes-it-90336a486713
+- date: '2026-11-02'
+  title: A Support Agent and a Service Edited the Same Order. The Second Save Silently Erased the First.
+  subtitle: Optimistic concurrency with rowversion should be your default, and UPDLOCK belongs on exactly one kind of row.
+  url: https://medium.com/@thecurlybrace/a-support-agent-and-a-service-edited-the-same-order-the-second-save-silently-erased-the-first-bf4e3608775c
+- date: '2026-10-29'
+  title: Your User Closed the Tab. Your API Kept Working for 40 Seconds Anyway.
+  subtitle: The connection pool exhaustion that starts with a CancellationToken nobody passes on, why that parameter is worse
+    than having none, and…
+  url: https://medium.com/@thecurlybrace/your-user-closed-the-tab-your-api-kept-working-for-40-seconds-anyway-42478c43ad86
+- date: '2026-10-26'
+  title: .NET 11 RC2 Has a Go-Live License. Should You Ship It Before November 10?
+  subtitle: Yes, for well-tested stateless services, but only after four pre-merge checks. And the build you actually ship
+    isn’t RC2.
+  url: https://medium.com/@thecurlybrace/net-11-rc2-has-a-go-live-license-should-you-ship-it-before-november-10-1bd237b07f7d
+- date: '2026-10-21'
+  title: Your Azure Functions Lose Support on November 10, 2026. Migrate Without Breaking Them.
+  subtitle: In-process apps keep running after the deadline but stop getting fixes. Here is the move to the isolated worker
+    on .NET 10, and the…
+  url: https://medium.com/@thecurlybrace/your-azure-functions-lose-support-on-november-10-2026-migrate-without-breaking-them-c640ad96dc3a
+- date: '2026-10-20'
+  title: 'EF Core Performance Interview Questions: N+1, No-Tracking, Split and Compiled Queries'
+  subtitle: Twelve questions on N+1, tracking, split and compiled queries, with the answers interviewers expect.
+  url: https://medium.com/@thecurlybrace/ef-core-performance-interview-questions-n-1-no-tracking-split-and-compiled-queries-155cfe8f7956
+- date: '2026-10-19'
+  title: 'DI Lifetimes in ASP.NET Core: The Captive Dependency That Leaked Our DbContext'
+  subtitle: Twelve interview questions on transient, scoped and singleton lifetimes, and why one wrong registration shares
+    a DbContext across every…
+  url: https://medium.com/@thecurlybrace/di-lifetimes-in-asp-net-core-the-captive-dependency-that-leaked-our-dbcontext-a9c56ef3a42e
 - date: '2026-10-17'
   title: Your Abstract Base Class Is Lying to the Compiler
   subtitle: C# 15’s closed modifier turns "every case is handled" from a hope into a guarantee — and for most domain models,

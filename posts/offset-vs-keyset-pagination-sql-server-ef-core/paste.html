@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Page 1 Is Instant. Page 5,000 Times Out. OFFSET vs Keyset Pagination.</title>
+<meta name="description" content="Why OFFSET gets slower with every page, why keyset pagination doesn&#x27;t, and the one case where OFFSET is still the right call.">
+<style>
+body{max-width:740px;margin:40px auto;padding:0 20px;font:19px/1.65 Georgia,serif;color:#1a1a1a;background:#fff}
+h1{font:700 40px/1.2 -apple-system,Segoe UI,Inter,sans-serif;margin:0 0 8px}
+h2{font:700 26px/1.3 -apple-system,Segoe UI,Inter,sans-serif;margin:40px 0 10px}
+h2.sub{font-weight:400;color:#6b6b6b;font-size:22px;margin-top:0}
+img{max-width:100%;height:auto;display:block;margin:28px auto;border-radius:6px}
+pre{background:#f4f4f4;padding:16px;overflow:auto;border-radius:4px;font-size:15px;line-height:1.5}
+code{font-family:Menlo,Consolas,monospace;font-size:.88em}
+blockquote{border-left:3px solid #1a1a1a;margin:0;padding-left:20px;font-style:italic}
+hr{border:0;text-align:center;margin:36px 0}hr:after{content:"...";letter-spacing:.6em;color:#999}
+.banner{font:14px/1.5 -apple-system,Segoe UI,sans-serif;background:#fff7d6;border:1px solid #e6d27a;padding:12px 16px;border-radius:6px;margin-bottom:30px;user-select:none;-webkit-user-select:none}
+.banner button{font:600 16px -apple-system,Segoe UI,sans-serif;background:#1a8917;color:#fff;border:0;border-radius:20px;padding:10px 22px;cursor:pointer;margin-right:12px}
+.banner a{color:#1a1a1a}
+</style></head><body>
+<div class="banner">
+<button id="copy" onclick="copyArticle()">Copy article</button>
+<a href="https://medium.com/new-story" target="_blank" rel="noopener">Open a new Medium story &#8599;</a>
+<div id="msg" style="margin-top:8px">Copies title, text, images, GIFs and code. Then paste into the new story.</div>
+</div>
+<script>
+function copyArticle() {
+  var a = document.querySelector('article'), sel = getSelection(), r = document.createRange();
+  var msg = function (t) { document.getElementById('msg').textContent = t; };
+  var done = 'Copied! Paste it into the new Medium story (Ctrl+V, or long-press then Paste on mobile).';
+  r.selectNodeContents(a); sel.removeAllRanges(); sel.addRange(r);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  sel.removeAllRanges();
+  if (ok) return msg(done);
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([a.innerHTML], {type: 'text/html'}),
+      'text/plain': new Blob([a.innerText], {type: 'text/plain'})
+    })]).then(function () { msg(done); }, function () { msg('Copy was blocked. Select the article and copy it manually.'); });
+  } else msg('Copy is not supported here. Select the article and copy it manually.');
+}
+</script>
+<article>
+<h1>Page 1 Is Instant. Page 5,000 Times Out. OFFSET vs Keyset Pagination.</h1>
+<h2 class="sub">Why OFFSET gets slower with every page, why keyset pagination doesn&#x27;t, and the one case where OFFSET is still the right call.</h2>
+<p><img alt="Page 1 Is Instant. Page 5,000 Times Out." src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/offset-vs-keyset-pagination-sql-server-ef-core/images/01-cover.png" /></p>
+<p>Picture this. It's 4:40 p.m. Someone in support opens the Orders admin grid. Page 1 loads instantly.</p>
+<p>They're looking for an order from last spring, so they type 5000 into the page box. The spinner keeps spinning.</p>
+<p>At 2:00 a.m. the nightly CSV export, which walks the same table 1,000 rows at a time, fails with <code>Execution Timeout Expired</code>.</p>
+<p>The next morning a customer reports seeing the same order twice while paging through their history. Nobody can reproduce it on a dev database. So which pagination should your lists use, and when is OFFSET still the right answer?</p>
+<h2>Two ways to say "the next 50"</h2>
+<p><strong>OFFSET/FETCH</strong> (<code>Skip</code>/<code>Take</code> in EF Core) gives the database a position: "sort everything, skip 249,950 rows, give me 50."</p>
+<p><strong>Keyset pagination</strong> (also called seek pagination) gives it a bookmark: "give me 50 rows that come after this exact row." The bookmark is the sort key of the last row you showed, such as <code>(CreatedAt, Id)</code>.</p>
+<p>Think of a 600-page book. OFFSET is "turn to page 412" when the pages have no numbers, so you count from page 1 every time. Keyset is a bookmark: you open the book where you left off. Counting gets slower as the book gets thicker. A bookmark doesn't.</p>
+<h2>What the execution plans show</h2>
+<p>This is the SQL Server query behind page 5,000 at 50 rows per page. The offset is (5,000 − 1) × 50 = 249,950.</p>
+<pre>-- OFFSET: page 5,000<br>SELECT Id, CreatedAt, CustomerEmail, Total<br>FROM dbo.Orders<br>ORDER BY CreatedAt DESC, Id DESC<br>OFFSET 249950 ROWS FETCH NEXT 50 ROWS ONLY;<br>&nbsp;<br>-- Keyset: the 50 rows after the last row on the previous page<br>SELECT TOP (50) Id, CreatedAt, CustomerEmail, Total<br>FROM dbo.Orders<br>WHERE CreatedAt &lt;= @lastCreatedAt<br>  AND (CreatedAt &lt; @lastCreatedAt<br>       OR (CreatedAt = @lastCreatedAt AND Id &lt; @lastId))<br>ORDER BY CreatedAt DESC, Id DESC;</pre>
+<p>Whatever plan the OFFSET query gets, it has to produce and throw away 249,950 rows before it returns 50. In the plan, the <code>Top</code> operator carries an <code>Offset</code> attribute with that skip count. The <a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql">ORDER BY docs</a> point to this attribute.</p>
+<p>Which plan does the work depends on how the query arrives. With a literal <code>OFFSET 249950</code>, the optimizer knows it needs a quarter-million rows, so it will usually choose a clustered index scan plus a Top N sort. EF Core parameterizes the offset, though, so the cheap seek-and-lookup plan compiled for page 1 gets cached and reused at page 5,000. The <code>(CreatedAt, Id)</code> index doesn't cover <code>CustomerEmail</code> and <code>Total</code>, so that reused plan now does 250,000 key lookups. Either way, the cost grows with the page number.</p>
+<p>The keyset query gets an <strong>Index Seek</strong>. It jumps to <code>@lastCreatedAt</code> in the B-tree and reads about 50 rows, with key lookups only for those 50. Page 5,000 costs the same as page 2. OFFSET costs O(offset + size). Keyset costs O(log n + size), which is effectively flat.</p>
+<p>You don't have to take my word for it. Run both queries at page 2 and at page 5,000 with <code>SET STATISTICS IO ON</code> and compare the logical reads on <code>Orders</code>. I covered reading those numbers in <a href="https://medium.com/@thecurlybrace/indexes-query-tuning-your-query-was-200ms-now-its-8-seconds-nothing-changed-d2e22e87e2b2">Indexes &amp; Query Tuning: Your Query Was 200ms. Now It's 8 Seconds. Nothing Changed.</a></p>
+<h2>Side by side, on the things that decide it</h2>
+<p><img alt="OFFSET/FETCH vs Keyset" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/offset-vs-keyset-pagination-sql-server-ef-core/images/02-table-1.png" /></p>
+<p>Your admin grid sorts newest first. While someone reads page 1, twelve new orders come in. They click Next, and <code>OFFSET 50</code> now lands twelve rows earlier than before, so they see twelve orders from page 1 again. If rows get deleted, the opposite happens: rows move up past the page boundary and the user never sees them.</p>
+<p>The <a href="https://learn.microsoft.com/en-us/ef/core/querying/pagination">EF Core pagination docs</a> list both problems, the growing cost and the shifting rows. They recommend keyset pagination as the alternative.</p>
+<h2>The same grid in EF Core, both ways</h2>
+<p>Code targets .NET 8+ / EF Core 8+ on SQL Server 2012+ or Azure SQL.</p>
+<p>The model and the index both pagination styles depend on:</p>
+<pre>using Microsoft.EntityFrameworkCore;<br>&nbsp;<br>public sealed class Order<br>{<br>    public int Id { get; set; }<br>    public DateTime CreatedAt { get; set; }<br>    public string CustomerEmail { get; set; } = &quot;&quot;;<br>    public decimal Total { get; set; }<br>}<br>&nbsp;<br>public sealed class ShopDb(DbContextOptions&lt;ShopDb&gt; options) : DbContext(options)<br>{<br>    public DbSet&lt;Order&gt; Orders =&gt; Set&lt;Order&gt;();<br>&nbsp;<br>    protected override void OnModelCreating(ModelBuilder modelBuilder) =&gt;<br>        modelBuilder.Entity&lt;Order&gt;().HasIndex(o =&gt; new { o.CreatedAt, o.Id });<br>}</pre>
+<p>Both columns sort in the same direction, so SQL Server can read this ascending index backwards for <code>DESC, DESC</code>. If you sort the columns in different directions, you need a matching index. EF Core 7+ supports that with <a href="https://learn.microsoft.com/en-us/ef/core/modeling/indexes"><code>IsDescending()</code></a>.</p>
+<h3>OFFSET: one line, and that's the trap</h3>
+<pre>using Microsoft.EntityFrameworkCore;<br>&nbsp;<br>public static class OffsetQueries<br>{<br>    public static Task&lt;List&lt;Order&gt;&gt; GetPageAsync(<br>        ShopDb db, int page, int size, CancellationToken ct) =&gt;<br>        db.Orders.AsNoTracking()<br>            .OrderByDescending(o =&gt; o.CreatedAt)<br>            .ThenByDescending(o =&gt; o.Id)<br>            .Skip((page - 1) * size)<br>            .Take(size)<br>            .ToListAsync(ct);<br>}</pre>
+<p>On SQL Server, EF Core translates <code>Skip</code>/<code>Take</code> into the <code>OFFSET ... ROWS FETCH NEXT ... ROWS ONLY</code> query shown earlier. That query works well for the first few pages and gets slower as the table grows.</p>
+<h3>Keyset: a bookmark and a compound WHERE</h3>
+<pre>using Microsoft.EntityFrameworkCore;<br>&nbsp;<br>public sealed record OrderCursor(DateTime CreatedAt, int Id);<br>&nbsp;<br>public static class KeysetQueries<br>{<br>    public static async Task&lt;(List&lt;Order&gt; Items, OrderCursor? Next)&gt; GetAfterAsync(<br>        ShopDb db, OrderCursor? after, int size, CancellationToken ct)<br>    {<br>        IQueryable&lt;Order&gt; query = db.Orders.AsNoTracking();<br>&nbsp;<br>        if (after is not null)<br>        {<br>            var lastCreatedAt = after.CreatedAt;<br>            var lastId = after.Id;<br>&nbsp;<br>            query = query.Where(o =&gt;<br>                o.CreatedAt &lt;= lastCreatedAt &amp;&amp;<br>                (o.CreatedAt &lt; lastCreatedAt ||<br>                 (o.CreatedAt == lastCreatedAt &amp;&amp; o.Id &lt; lastId)));<br>        }<br>&nbsp;<br>        var items = await query<br>            .OrderByDescending(o =&gt; o.CreatedAt)<br>            .ThenByDescending(o =&gt; o.Id)<br>            .Take(size + 1)<br>            .ToListAsync(ct);<br>&nbsp;<br>        var hasMore = items.Count &gt; size;<br>        if (hasMore) items.RemoveAt(size);<br>&nbsp;<br>        var next = hasMore ? new OrderCursor(items[^1].CreatedAt, items[^1].Id) : null;<br>        return (items, next);<br>    }<br>}</pre>
+<p>Three details here matter.</p>
+<p><img alt="The three details that make keyset correct and fast" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/offset-vs-keyset-pagination-sql-server-ef-core/images/03-gif-code-1.gif" /></p>
+<p>The <code>Id</code> tie-breaker is required. <code>CreatedAt</code> alone isn't unique, and the EF docs warn that a non-unique sort order skips rows with either method. The redundant <code>CreatedAt &lt;= lastCreatedAt</code> gives SQL Server a single range to seek on. Without it, the optimizer has to work out the range from the <code>OR</code>.</p>
+<p>PostgreSQL can write this more simply as a row-value comparison, <code>(CreatedAt, Id) &lt; (@d, @id)</code>. EF Core has no general LINQ syntax for row values yet (<a href="https://github.com/dotnet/efcore/issues/26822">#26822</a>, still on the backlog). On PostgreSQL, the <a href="https://www.npgsql.org/efcore/release-notes/7.0.html">Npgsql provider (7.0+)</a> has it: <code>.Where(o =&gt; EF.Functions.LessThan(ValueTuple.Create(o.CreatedAt, o.Id), ValueTuple.Create(lastCreatedAt, lastId)))</code>. On SQL Server, which has no row-value comparison, write the expanded form.</p>
+<p>To the client, send the cursor as an opaque token (base64 JSON is fine), not as two raw query-string parameters that people will start changing by hand. Still validate it on the server. Base64 hides the cursor from casual editing, but it doesn't protect it.</p>
+<h3>The export job becomes a loop</h3>
+<pre>using System.Globalization;<br>using Microsoft.EntityFrameworkCore;<br>&nbsp;<br>public static class OrderExport<br>{<br>    public static async Task ExportAsync(ShopDb db, TextWriter csv, CancellationToken ct)<br>    {<br>        OrderCursor? cursor = null;<br>        do<br>        {<br>            var (items, next) = await KeysetQueries.GetAfterAsync(db, cursor, 1_000, ct);<br>            foreach (var o in items)<br>                await csv.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,<br>                    $&quot;{o.Id},{o.CreatedAt:O},{o.Total}&quot;));<br>            cursor = next;<br>        } while (cursor is not null);<br>    }<br>}</pre>
+<p>The last batch costs the same as the first. With OFFSET, every batch cost more than the one before. That's why the 2 a.m. job in the scene timed out on a later batch.</p>
+<h2>The decision rule</h2>
+<p><strong>Use keyset</strong> for any list that can grow without limit: admin grids, infinite scroll, public API endpoints, mobile feeds and every export or background batch job.</p>
+<p><strong>Use OFFSET</strong> only when both of these are true: the result set has a small upper bound (a filtered search capped at a few hundred rows, or a settings table), <strong>and</strong> users really need to jump to page N.</p>
+<p><strong>Use both</strong> when a product owner insists on numbered pages over a large table. The EF docs suggest this hybrid: keyset for Next and Previous, OFFSET only for the occasional direct jump. Then cap how deep a jump can go. Nobody reads page 5,000. They want a date filter.</p>
+<p><strong>Never use OFFSET</strong> in a job that walks the whole table. Each batch rereads every row from the batches before it.</p>
+<h2>What keyset still won't fix</h2>
+<p><strong>Sorting by any column.</strong> If the grid lets users sort by 12 columns, keyset needs a matching <code>(Column, Id)</code> index for each sort you want to be fast. Choose the three sorts people actually use. Let the rest stay slow, or remove them.</p>
+<p><strong>Nullable sort keys.</strong> SQL Server sorts <code>NULL</code> as the lowest value, and <code>NULL &lt; @x</code> is never true, so rows with <code>NULL</code> drop out of your WHERE. Use non-nullable sort columns, or handle <code>NULL</code> explicitly in the predicate.</p>
+<p><strong>"Showing 1–50 of 2,481,903."</strong> <code>COUNT(*)</code> over a large filtered set costs the same whichever pagination you use. Cache it, show an estimate, or show "50+".</p>
+<p><strong>Previous page.</strong> Flip both comparisons and both sort directions, fetch, then reverse the list in memory. It's not hard, but you have to write it.</p>
+<h2>The common wrong choice, and what it costs</h2>
+<p>The default most of us ship is <code>Skip((page - 1) * size).Take(size)</code> on every list, because it's one line and the demo table has 200 rows. It costs nothing until the table grows. Then the deep pages slow down, the export job times out, and users see duplicate rows that nobody can reproduce in a dev database. Switching later means changing the API contract from <code>?page=</code> to <code>?cursor=</code>, and every client has to change too.</p>
+<p><img alt="60-Second Revision" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/offset-vs-keyset-pagination-sql-server-ef-core/images/04-revision.png" /></p>
+<blockquote>OFFSET gives the database a page number to count to. Keyset gives it a bookmark. Any list that can grow needs the bookmark.</blockquote>
+<p>Do this today: search your codebase for <code>.Skip(</code> and look at every place it runs in a background job or an export. Those are the ones that will time out first.</p>
+<p>My hot take: page-number UIs on large tables are a product decision, and the fix is a better filter, not a better query. Has your team ever had a user who really needed page 417? Tell me I'm wrong.</p>
+<p><strong>Follow The Curly Brace for more backend war stories — no theory, only scars.</strong></p>
+</article></body></html>

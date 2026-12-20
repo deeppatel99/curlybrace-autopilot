@@ -1,0 +1,44 @@
+# Review — Your Trace Dies at the Service Bus. OpenTelemetry Isn't Broken. Propagation Is.
+
+- Mode: `local`
+- Tags: Observability, OpenTelemetry, Azure Service Bus, Dotnet, DevOps
+- Visuals: 3
+- Claude usage: 375,595 in / 38,776 out tokens (Claude subscription — no extra charge)
+
+## Your checklist
+
+- [ ] Open https://deeppatel99.github.io/curlybrace-autopilot/posts/your-trace-dies-at-the-service-bus-opentelemetry-isnt-broken-propagation-is/paste.html (GitHub Pages), Ctrl+A, Ctrl+C, paste into https://medium.com/new-story
+- [ ] Tags to add: Observability, OpenTelemetry, Azure Service Bus, Dotnet, DevOps
+
+## Format check
+
+- All format checks passed.
+
+## AI reviewer report
+
+VERDICT: NEEDS FIXES
+
+## Issues
+- [severity: high] [location: section "Catch it before support does", KQL query] The orphan detector can't catch the main bug in this article. With the flag off, the worker creates no `ProcessMessage` span. That means no worker row lands in `requests`: the handler's SQL and HTTP calls are root `dependencies`, and the exception sits under them. The query reads only `requests` for `orders-worker`, so in the broken state it returns 0 and reports that everything is fine. -> Query by `operation_Id` across `union requests, dependencies, exceptions`. Filter on `cloud_RoleName == "orders-worker"` and take distinct `operation_Id`, then leftanti join against the API's `operation_Id` values. Add one sentence explaining why `requests` alone misses the flag-off case. That is a useful lesson for readers in its own right.
+- [severity: medium] [location: section "Root cause one", paragraph 1] "The distro turns on stable Azure SDK instrumentations for you, but the experimental ones stay off" isn't supported by the source. The distro readme lists only ASP.NET Core, HttpClient and SqlClient tracing. It says "Azure SDK instrumentation is supported under the experimental feature flag", with no split between stable and experimental. -> Replace it with: "The distro readme lists Azure SDK tracing as something you opt into with the experimental flag. Until you set it, the Service Bus processor emits no spans."
+- [severity: medium] [location: section "The second fix", `OutboxPublisher`] If `row.TraceParent` is null, as it is for rows written before this deploy or by non-request code, `TryParse` fails and `origin` is `default`. `StartActivity(..., default)` then uses `Activity.Current` as the parent. That is the dispatcher's poll span, so the code brings back the "fifty orders in one trace" bug the section warns about. -> Branch on the result: `if (!ActivityContext.TryParse(...)) { Activity.Current = null; }` before `StartActivity`, or start a root activity with an `ActivityLink` to the poll span. Add one line saying why.
+- [severity: medium] [location: section "The first fix"] The fix says "two lines on each side" and uses `WebApplication.CreateBuilder` with `Azure.Monitor.OpenTelemetry.AspNetCore`. The fulfilment worker is presumably a Worker Service on the generic host, and that package is the ASP.NET Core distro. A reader who copies this into a worker either pulls ASP.NET Core into a background service or gets stuck. -> Show the worker side: `Host.CreateApplicationBuilder` plus `Azure.Monitor.OpenTelemetry.Exporter` (`AddAzureMonitorTraceExporter`), with the same `AppContext` switch and `AddSource` calls. Or state that the worker is an ASP.NET Core host.
+- [severity: low] [location: section "The guesses that made sense", guess one] "Recent versions… default to rate-limited sampling at 5 traces per second" has no version qualifier. -> Name the distro version you checked. The current readme is for 1.6.0. Something like: "Since distro 1.x, the default is up to 5 traces per second; check the changelog for your version."
+- [severity: low] [location: section "The second fix", `OutboxMessage` / `OutboxPublisher`] `TraceState` is captured and parsed, but it is never written to the outgoing message. The SDK's own `InstrumentMessage` writes a `tracestate` property when one exists. -> Either write `message.ApplicationProperties["tracestate"] = activity?.TraceStateString ?? row.TraceState` when it isn't null, or drop `TraceState` from the row and say vendor state isn't carried.
+- [severity: low] [location: section "If you don't use the processor"] `ParentOf` passes `null` for tracestate, so the producer's `tracestate` is lost. -> Read `props.GetValueOrDefault("tracestate") as string` and pass it in.
+- [severity: medium] [location: whole article, house style] The article has no honest "when not to" section. "My position" argues for owning propagation everywhere. The "Delays" paragraph comes close but frames linking as one more surprise, not a case where you shouldn't propagate. -> Add a short section with a heading like "When you shouldn't stitch the trace". Cover these cases: fan-out or batch consumers, where you should link and not parent; messages that sit for hours; timer jobs, which are correctly roots; and teams that can't accept experimental span names in production dashboards. Keep it to 4–6 sentences.
+- [severity: low] [location: front matter, tags] The lead tag is `Devops`. It is the loosest fit for a .NET tracing bug hunt, and its capitalisation doesn't match the other tags. -> Lead with `OpenTelemetry` or `Observability`, for example `[Observability, OpenTelemetry, Azure Service Bus, Dotnet, DevOps]`, and use whatever lead tag the house standard requires for .NET bug hunts.
+- [severity: low] [location: section "Root cause two", overlap] The outbox is covered in "Your System Is Quietly Losing Data Right Now. The Dual-Write Bug Explained." You link to it and only add trace capture, which builds on it and doesn't repeat it. -> Keep the link and add nothing more about how the outbox works.
+- [severity: low] [location: section "The ways it will still surprise you"] The table asset repeats four rows that the prose already covers in full: processor, outbox, manual loop and delays. Only the re-publish and batch rows add anything. -> Either cut the table down to the boundaries the prose doesn't cover, or keep it as the summary and cut the "Two of those need a sentence each" paragraphs down to the re-publish case only.
+
+## Fact-check notes for the author
+- Distro default is rate-limited sampling, up to 5.0 traces per second -> VERIFIED (readme for 1.6.0) https://learn.microsoft.com/en-us/dotnet/api/overview/azure/monitor.opentelemetry.aspnetcore-readme. Add the version qualifier.
+- The `Azure.Experimental.EnableActivitySource` switch, the `AZURE_EXPERIMENTAL_ENABLE_ACTIVITY_SOURCE` env var and `RuntimeHostConfigurationOption` are all documented in the distro readme -> VERIFIED https://learn.microsoft.com/en-us/dotnet/api/overview/azure/monitor.opentelemetry.aspnetcore-readme
+- "The distro turns on stable Azure SDK instrumentations" -> UNVERIFIED. The readme lists only ASP.NET Core, HttpClient and SqlClient tracing, and puts Azure SDK instrumentation behind the experimental flag (same URL).
+- Tracing support in `Azure.Messaging.ServiceBus` and `Azure.Messaging.EventHubs` "remains experimental" -> VERIFIED https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/samples/Diagnostics.md
+- SDK stamps only when neither `Diagnostic-Id` nor `traceparent` is present, and the consumer prefers `traceparent` when ActivitySource support is on and otherwise falls back to `Diagnostic-Id` -> VERIFIED https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/src/Shared/MessagingClientDiagnostics.cs. The same file shows `traceparent` is written only when ActivitySource support is on. That is consistent with your peeked message showing only `Diagnostic-Id`.
+- Classic Application Insights SDK automatically tracks and correlates `ServiceBusProcessor` message processing, and OpenTelemetry support is experimental from Service Bus 7.5.0 -> VERIFIED https://learn.microsoft.com/azure/service-bus-messaging/service-bus-end-to-end-tracing
+- `Diagnostic-Id` uses the W3C `traceparent` format -> VERIFIED (same Service Bus tracing page)
+- `Activity.Id` defaults to W3C format since .NET 5 -> VERIFIED https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/5.0/default-activityidformat-changed
+- `ActivityContext.TryParse(string?, string?, out ActivityContext)` and `GetValueOrDefault` on `IReadOnlyDictionary<string, object>` exist and compile -> VERIFIED https://learn.microsoft.com/dotnet/api/system.diagnostics.activitycontext.tryparse
+- Consumer-kind spans land in `requests` and a handler with no parent span produces root `dependencies` -> UNVERIFIED in the docs fetched here. This is the basis of the KQL issue above. Confirm against https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-add-modify and run the query against a worker with the flag off before publishing.

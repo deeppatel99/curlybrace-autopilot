@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Your Trace Dies at the Service Bus. OpenTelemetry Isn&#x27;t Broken. Propagation Is.</title>
+<meta name="description" content="Why Application Insights shows one failed order as two unrelated traces, the experimental flag behind half of it, and the async hops no auto-instrumentation will ever see.">
+<style>
+body{max-width:740px;margin:40px auto;padding:0 20px;font:19px/1.65 Georgia,serif;color:#1a1a1a;background:#fff}
+h1{font:700 40px/1.2 -apple-system,Segoe UI,Inter,sans-serif;margin:0 0 8px}
+h2{font:700 26px/1.3 -apple-system,Segoe UI,Inter,sans-serif;margin:40px 0 10px}
+h2.sub{font-weight:400;color:#6b6b6b;font-size:22px;margin-top:0}
+img{max-width:100%;height:auto;display:block;margin:28px auto;border-radius:6px}
+pre{background:#f4f4f4;padding:16px;overflow:auto;border-radius:4px;font-size:15px;line-height:1.5}
+code{font-family:Menlo,Consolas,monospace;font-size:.88em}
+blockquote{border-left:3px solid #1a1a1a;margin:0;padding-left:20px;font-style:italic}
+hr{border:0;text-align:center;margin:36px 0}hr:after{content:"...";letter-spacing:.6em;color:#999}
+.banner{font:14px/1.5 -apple-system,Segoe UI,sans-serif;background:#fff7d6;border:1px solid #e6d27a;padding:12px 16px;border-radius:6px;margin-bottom:30px;user-select:none;-webkit-user-select:none}
+.banner button{font:600 16px -apple-system,Segoe UI,sans-serif;background:#1a8917;color:#fff;border:0;border-radius:20px;padding:10px 22px;cursor:pointer;margin-right:12px}
+.banner a{color:#1a1a1a}
+</style></head><body>
+<div class="banner">
+<button id="copy" onclick="copyArticle()">Copy article</button>
+<a href="https://medium.com/new-story" target="_blank" rel="noopener">Open a new Medium story &#8599;</a>
+<div id="msg" style="margin-top:8px">Copies title, text, images, GIFs and code. Then paste into the new story.</div>
+</div>
+<script>
+function copyArticle() {
+  var a = document.querySelector('article'), sel = getSelection(), r = document.createRange();
+  var msg = function (t) { document.getElementById('msg').textContent = t; };
+  var done = 'Copied! Paste it into the new Medium story (Ctrl+V, or long-press then Paste on mobile).';
+  r.selectNodeContents(a); sel.removeAllRanges(); sel.addRange(r);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  sel.removeAllRanges();
+  if (ok) return msg(done);
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([a.innerHTML], {type: 'text/html'}),
+      'text/plain': new Blob([a.innerText], {type: 'text/plain'})
+    })]).then(function () { msg(done); }, function () { msg('Copy was blocked. Select the article and copy it manually.'); });
+  } else msg('Copy is not supported here. Select the article and copy it manually.');
+}
+</script>
+<article>
+<h1>Your Trace Dies at the Service Bus. OpenTelemetry Isn&#x27;t Broken. Propagation Is.</h1>
+<h2 class="sub">Why Application Insights shows one failed order as two unrelated traces, the experimental flag behind half of it, and the async hops no auto-instrumentation will ever see.</h2>
+<p><img alt="Your Trace Dies at the Service Bus. OpenTelemetry Isn't Broken. Propagation Is." src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/your-trace-dies-at-the-service-bus-opentelemetry-isnt-broken-propagation-is/images/01-cover.png" /></p>
+<p>It's 10:40 on a Tuesday. Support forwards you order 88213: paid, never fulfilled.</p>
+<p>You open Application Insights and find the request. <code>POST /orders</code>, 201 Created, 140 ms. The end-to-end transaction view shows the SQL insert, then the Service Bus send. Then nothing.</p>
+<p>The fulfilment worker did fail. You can see the exception. It sits in a completely different trace, with its own operation ID, and no parent.</p>
+<p>One order. Two strangers.</p>
+<p>This is a reconstruction of how this failure usually plays out. The question it answers: <strong>why does a trace stop at the queue, and who is actually responsible for carrying it across?</strong></p>
+<h2>The guesses that made sense</h2>
+<p><strong>Guess one: sampling.</strong> The Azure Monitor OpenTelemetry Distro defaults to rate-limited sampling at up to 5 traces per second. That's according to the 1.6.0 <a href="https://learn.microsoft.com/en-us/dotnet/api/overview/azure/monitor.opentelemetry.aspnetcore-readme">distro readme</a>, so check the changelog for your version. If one half of the trace gets dropped, you'd see a trace that stops at the send. That's a reasonable guess, but it doesn't explain this case. The worker's half wasn't missing. It was there, under a different operation ID. Sampling loses telemetry. It doesn't re-parent it.</p>
+<p><strong>Guess two: two Application Insights resources.</strong> If the worker reports to a different resource, the transaction view can come up short. You check both connection strings. They're the same.</p>
+<p><strong>Guess three: Service Bus drops custom headers.</strong> This one is worth checking rather than arguing about. You open Service Bus Explorer in the portal, peek a message on the queue and expand its application properties.</p>
+<h2>The clue was sitting on the message</h2>
+<pre>{<br>  &quot;Diagnostic-Id&quot;: &quot;00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01&quot;<br>}</pre>
+<p>That's a W3C <code>traceparent</code>: version, trace ID, parent span ID, flags. The trace ID matches the API request's operation ID.</p>
+<p>So the producer did its job, and Service Bus delivered the context intact. <strong>The consumer received the trace context and ignored it.</strong></p>
+<p>Think of it like checked luggage on a connecting flight. The tag on the bag says which passenger it belongs to, and the tag survives the hub. But if the handlers at the destination never read tags, the bag still arrives. It just arrives as nobody's bag.</p>
+<p><img alt="Where the trace context goes" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/your-trace-dies-at-the-service-bus-opentelemetry-isnt-broken-propagation-is/images/02-gif-flow-1.gif" /></p>
+<h2>Root cause one: the messaging tracing switch is off by default</h2>
+<p>Here's the part almost nobody expects. Azure SDK tracing for <strong>messaging</strong> libraries is still experimental. The Azure Core diagnostics guide says so directly: tracing support in <code>Azure.Messaging.ServiceBus</code> and <code>Azure.Messaging.EventHubs</code> "remains experimental" (<a href="https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/samples/Diagnostics.md">Azure.Core diagnostics</a>). The distro readme lists Azure SDK tracing as something you opt into with the experimental flag. Until you set it, the Service Bus processor emits no spans.</p>
+<p>That explains why the producer still stamped the header. The SDK writes <code>Diagnostic-Id</code> from whatever <code>Activity.Current</code> is at send time. Inside an ASP.NET Core request, that's the request span, so the flag doesn't matter on that side.</p>
+<p>The consumer is where it bites. <code>ServiceBusProcessor</code> only creates its <code>ProcessMessage</code> span, parented to the message, when its tracing is enabled. With the flag off there's no span, so <code>Activity.Current</code> is null inside your handler. Every database call and HTTP call then starts a fresh trace.</p>
+<p>This often shows up right after moving from the classic Application Insights SDK to the OpenTelemetry distro. Microsoft's <a href="https://learn.microsoft.com/azure/service-bus-messaging/service-bus-end-to-end-tracing">Service Bus tracing guide</a> describes the classic SDK tracking and correlating processor messages automatically. The OpenTelemetry path needs you to opt in.</p>
+<h3>The first fix: one switch and one source, on each side</h3>
+<p>The API uses the ASP.NET Core distro:</p>
+<pre>using Azure.Monitor.OpenTelemetry.AspNetCore;<br>using OpenTelemetry.Trace;<br>&nbsp;<br>AppContext.SetSwitch(&quot;Azure.Experimental.EnableActivitySource&quot;, true);<br>&nbsp;<br>var builder = WebApplication.CreateBuilder(args);<br>&nbsp;<br>builder.Services.AddOpenTelemetry().UseAzureMonitor();<br>builder.Services.ConfigureOpenTelemetryTracerProvider(tracing =&gt; tracing<br>    .AddSource(&quot;Azure.Messaging.ServiceBus.*&quot;)<br>    .AddSource(&quot;Orders.*&quot;));</pre>
+<p>The fulfilment worker is a Worker Service on the generic host, so it shouldn't pull in the ASP.NET Core distro. Wire the Azure Monitor exporter directly, with the same switch and sources:</p>
+<pre>using Azure.Monitor.OpenTelemetry.Exporter;<br>using OpenTelemetry.Resources;<br>using OpenTelemetry.Trace;<br>&nbsp;<br>AppContext.SetSwitch(&quot;Azure.Experimental.EnableActivitySource&quot;, true);<br>&nbsp;<br>var builder = Host.CreateApplicationBuilder(args);<br>&nbsp;<br>builder.Services.AddOpenTelemetry()<br>    .ConfigureResource(r =&gt; r.AddService(&quot;orders-worker&quot;))<br>    .WithTracing(tracing =&gt; tracing<br>        .AddSource(&quot;Azure.Messaging.ServiceBus.*&quot;)<br>        .AddSource(&quot;Orders.*&quot;)<br>        .AddSqlClientInstrumentation()<br>        .AddHttpClientInstrumentation()<br>        .AddAzureMonitorTraceExporter());</pre>
+<p>That needs the <code>Azure.Monitor.OpenTelemetry.Exporter</code>, <code>OpenTelemetry.Extensions.Hosting</code>, <code>OpenTelemetry.Instrumentation.SqlClient</code> and <code>OpenTelemetry.Instrumentation.Http</code> packages.</p>
+<p>On both sides, set the switch before any Service Bus client exists. You can also set the <code>AZURE_EXPERIMENTAL_ENABLE_ACTIVITY_SOURCE</code> environment variable to <code>true</code>, or add a <code>RuntimeHostConfigurationOption</code> in the project file. The distro readme documents all three. Listing the Service Bus sources explicitly costs nothing and doesn't depend on what the distro happens to add.</p>
+<p>Verification is simple: place a new order and open its transaction view. The worker's <code>ProcessMessage</code> span now sits under the send, and the handler's SQL calls sit under that.</p>
+<p>Most orders now joined up. Order 88213 still didn't.</p>
+<h2>Root cause two: the outbox carried someone else's context</h2>
+<p>Order 88213 wasn't published from the request. It went through the transactional outbox. The request writes the event to an outbox table in the same transaction as the order, and a background dispatcher sends it later. (If you're not using one, <a href="https://medium.com/@thecurlybrace/your-system-is-quietly-losing-data-right-now-the-dual-write-bug-explained-ecbf4f5d592b">the dual-write bug</a> is why you probably should.)</p>
+<p>Now go back to that rule: the SDK stamps whatever <code>Activity.Current</code> is <strong>at send time</strong>. In the dispatcher, that isn't the request. It's either nothing, or the dispatcher's own polling span. If each poll cycle runs inside an activity, every message in the batch inherits the same trace. You get one "transaction" holding fifty unrelated orders, which is arguably worse than no trace at all.</p>
+<p>No auto-instrumentation can fix this. The context it would need was gone the moment the HTTP request ended. The only place it still exists is the place you choose to save it.</p>
+<h3>The second fix: store the traceparent with the row</h3>
+<p>Capture the context in the request, next to the data:</p>
+<pre>using System.Diagnostics;<br>using System.Text.Json;<br>&nbsp;<br>public sealed class OutboxMessage<br>{<br>    public Guid Id { get; init; } = Guid.NewGuid();<br>    public required string Body { get; init; }<br>    public string? TraceParent { get; init; }<br>    public string? TraceState { get; init; }<br>&nbsp;<br>    public static OutboxMessage For&lt;T&gt;(T evt) =&gt; new()<br>    {<br>        Body = JsonSerializer.Serialize(evt),<br>        TraceParent = Activity.Current?.Id,<br>        TraceState = Activity.Current?.TraceStateString<br>    };<br>}</pre>
+<p><code>Activity.Id</code> is in W3C format by default since .NET 5, so it's a valid <code>traceparent</code> as it stands.</p>
+<p>Then restore it when publishing:</p>
+<pre>using System.Diagnostics;<br>using Azure.Messaging.ServiceBus;<br>&nbsp;<br>public static class OutboxPublisher<br>{<br>    private static readonly ActivitySource Source = new(&quot;Orders.Outbox&quot;);<br>&nbsp;<br>    public static async Task PublishAsync(<br>        ServiceBusSender sender, OutboxMessage row, CancellationToken ct)<br>    {<br>        if (!ActivityContext.TryParse(row.TraceParent, row.TraceState, out var origin))<br>        {<br>            Activity.Current = null;<br>        }<br>&nbsp;<br>        using var activity = Source.StartActivity(<br>            &quot;outbox publish&quot;, ActivityKind.Producer, origin);<br>&nbsp;<br>        var message = new ServiceBusMessage(row.Body);<br>        var traceParent = activity?.Id ?? row.TraceParent;<br>        if (traceParent is not null)<br>        {<br>            message.ApplicationProperties[&quot;traceparent&quot;] = traceParent;<br>            message.ApplicationProperties[&quot;Diagnostic-Id&quot;] = traceParent;<br>        }<br>&nbsp;<br>        var traceState = activity?.TraceStateString ?? row.TraceState;<br>        if (traceState is not null)<br>        {<br>            message.ApplicationProperties[&quot;tracestate&quot;] = traceState;<br>        }<br>&nbsp;<br>        await sender.SendMessageAsync(message, ct);<br>    }<br>}</pre>
+<p>Why clear <code>Activity.Current</code>? Rows written before this deploy, or by code outside a request, have no <code>traceparent</code>. Without a parsed origin, <code>StartActivity</code> falls back to <code>Activity.Current</code> as the parent. That's the poll span, and it brings the fifty-orders trace right back. Clearing it makes those messages honest roots. Because <code>PublishAsync</code> is async, the change only applies inside this call.</p>
+<p>Why write both keys? With the flag on, the SDK's consumer side prefers <code>traceparent</code>. Otherwise it falls back to <code>Diagnostic-Id</code>. The SDK also only stamps a message that carries neither key, so your value wins. You can check that in <a href="https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/src/Shared/MessagingClientDiagnostics.cs"><code>MessagingClientDiagnostics</code></a>. The publish span now appears in the original request's trace, even if it runs two seconds later.</p>
+<h3>If you don't use the processor, extract it yourself</h3>
+<p>Do you run a manual <code>ServiceBusReceiver</code> loop, or want a span you control regardless of an experimental flag? Then read the context yourself:</p>
+<pre>using System.Diagnostics;<br>using Azure.Messaging.ServiceBus;<br>&nbsp;<br>public static class MessageTrace<br>{<br>    public static ActivityContext ParentOf(ServiceBusReceivedMessage message)<br>    {<br>        var props = message.ApplicationProperties;<br>        var traceParent = props.GetValueOrDefault(&quot;traceparent&quot;) as string<br>            ?? props.GetValueOrDefault(&quot;Diagnostic-Id&quot;) as string;<br>        var traceState = props.GetValueOrDefault(&quot;tracestate&quot;) as string;<br>&nbsp;<br>        return ActivityContext.TryParse(traceParent, traceState, out var ctx) ? ctx : default;<br>    }<br>}</pre>
+<p>Start an <code>ActivityKind.Consumer</code> activity with that parent around your handler. Pick one approach per consumer, though. If the SDK's processor span is already on, your own span just becomes a child of it. That isn't wrong, but it's noise.</p>
+<h2>My position: own the contract, not the plumbing</h2>
+<p>Auto-instrumentation works well on synchronous hops: HTTP in, SQL out, HTTP out. Every async boundary is different. A queue, an outbox, a scheduled message or a batch is a point where the code that has the context and the code that needs it don't run at the same time. A library can't guess what you meant across that gap.</p>
+<p>So treat trace context like any other field your system promises to carry. Decide which keys you write. Decide where the context is captured. Test that it survives. Let the SDK do the stamping where it can, but don't make an experimental switch the only thing between you and a blind incident.</p>
+<h2>The ways it will still surprise you</h2>
+<p><img alt="Where trace context dies on async hops" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/your-trace-dies-at-the-service-bus-opentelemetry-isnt-broken-propagation-is/images/03-table-1.png" /></p>
+<p>One of those needs a sentence.</p>
+<p><strong>Re-publishing:</strong> if a consumer copies <code>ApplicationProperties</code> from a received message onto a new one, the SDK sees an existing <code>Diagnostic-Id</code> and leaves it alone. The new message then points at the original producer, not at the consumer that sent it. Strip the trace keys when you copy.</p>
+<h2>When you shouldn't stitch the trace</h2>
+<p>Owning the contract doesn't mean parenting everything. A batch or fan-out consumer handles messages from many producers, and a span can only have one parent, so give it an <code>ActivityLink</code> to each message's context instead. The same goes for a message that sat for hours: "related to" is true, while "caused by, 6 hours later, inside one trace" makes every duration chart lie. Timer-driven jobs have no upstream at all, and starting their own trace is correct. And if your team can't accept span names and attributes that may change between SDK versions, keep the experimental switch out of anything your dashboards and alerts depend on, and stitch the hops you care about with your own <code>Orders.*</code> spans.</p>
+<h2>Catch it before support does</h2>
+<p>A unit test makes the outbox contract explicit:</p>
+<pre>using System.Diagnostics;<br>using Xunit;<br>&nbsp;<br>public class OutboxTraceTests<br>{<br>    [Fact]<br>    public void Outbox_row_captures_the_current_trace()<br>    {<br>        using var request = new Activity(&quot;POST /orders&quot;).Start();<br>&nbsp;<br>        var row = OutboxMessage.For(new { OrderId = 88213 });<br>&nbsp;<br>        Assert.Equal(request.Id, row.TraceParent);<br>    }<br>}</pre>
+<p>In production, look for orphans. Don't query <code>requests</code> alone. With the flag off, the worker never creates a processing span, so nothing it does lands in <code>requests</code>. Its SQL calls arrive as root <code>dependencies</code>, and the exception hangs off those. A <code>requests</code>-only query returns zero in exactly the state you're trying to catch. This one counts the worker's operations, from any table, whose trace never touched the API:</p>
+<pre>union requests, dependencies, exceptions<br>| where timestamp &gt; ago(1h) and cloud_RoleName == &quot;orders-worker&quot;<br>| distinct operation_Id<br>| join kind=leftanti (<br>    requests<br>    | where timestamp &gt; ago(2h) and cloud_RoleName == &quot;orders-api&quot;<br>    | distinct operation_Id<br>) on operation_Id<br>| count</pre>
+<p>Exclude timer-driven work, which correctly starts its own traces. Anything else above zero is a broken hop. Run it once against a worker with the switch off to make sure it fires.</p>
+<blockquote>A queue doesn't break your trace. It hands the context to whoever reads it next, and if nobody reads it, that's on you.</blockquote>
+<p>Today, peek one message on your busiest queue and check for a <code>Diagnostic-Id</code>. Then check whether its trace ID matches the request that caused it.</p>
+<p>Parent or link for a message that waited six hours: which would you pick? Tell me I'm wrong.</p>
+<p><strong>Follow The Curly Brace for more backend war stories — no theory, only scars.</strong></p>
+</article></body></html>

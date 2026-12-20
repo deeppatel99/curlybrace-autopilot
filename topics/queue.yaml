@@ -20,18 +20,178 @@
   status: done
   done_on: '2026-10-18'
   slug: ef-core-performance-interview-n-plus-one-tracking-split-compiled-queries
-- topic: 'Your Azure Functions lose support on November 10: moving from in-process to the isolated worker without breaking anything'
+- topic: 'Your Azure Functions lose support on November 10: moving from in-process to the isolated worker
+    without breaking anything'
   track: azure
   format: deep-dive
-  notes: >-
-    Official: in-process support ends 10 Nov 2026 (Azure update + Microsoft Learn migration guide); apps keep
-    running but get no security or feature updates. Open with what that actually means for a running app,
-    then the migration path and the breaking differences that bite (Program.cs/host builder, DI, middleware,
-    HttpRequestData vs ASP.NET Core integration, bindings/extension packages, logging), target .NET 10 LTS,
-    and end with a pre-flight checklist. Verify every detail against learn.microsoft.com.
+  notes: 'Official: in-process support ends 10 Nov 2026 (Azure update + Microsoft Learn migration guide);
+    apps keep running but get no security or feature updates. Open with what that actually means for a
+    running app, then the migration path and the breaking differences that bite (Program.cs/host builder,
+    DI, middleware, HttpRequestData vs ASP.NET Core integration, bindings/extension packages, logging),
+    target .NET 10 LTS, and end with a pre-flight checklist. Verify every detail against learn.microsoft.com.'
   auto: true
-  status: pending
-- topic: 'The duplicate payment and Service Bus reliability'
+  status: done
+  done_on: '2026-10-19'
+  slug: azure-functions-in-process-to-isolated-worker-migration
+- topic: The duplicate payment and Service Bus reliability
   track: azure
-  notes: Already covered in a published article (user, 2026-10-18). Kept here so the planner never repeats it.
+  notes: Already covered in a published article (user, 2026-10-18). Kept here so the planner never repeats
+    it.
   status: skipped
+- topic: .NET 11 RC2 Has a Go-Live License. Should You Ship It Before .NET Conf on November 10?
+  track: devops
+  format: news
+  notes: It opens with a team that has a TFM bump PR sitting open since RC2 shipped on October 13 and
+    has to decide whether to merge it now; the stance is that RC2 is a safe production bet for well-tested
+    stateless services, but only after a specific checklist (SDK pinning in global.json, container base
+    images, analyzer warnings, NuGet compatibility) that most teams skip.
+  status: done
+  auto: true
+  done_on: '2026-10-26'
+  slug: dotnet-11-rc2-go-live-ship-before-november-10
+- topic: The User Closed the Tab. Our API Kept Working for 40 Seconds Anyway.
+  track: aspnetcore
+  format: bug-hunt
+  notes: It opens with connection pool exhaustion during a traffic spike, traced back to abandoned report
+    requests that kept running because nobody passed HttpContext.RequestAborted down to EF Core and HttpClient;
+    the stance is that a CancellationToken parameter you never pass on is worse than having none at all.
+  status: done
+  auto: true
+  done_on: '2026-10-29'
+  slug: your-user-closed-the-tab-your-api-kept-working-for-40-seconds-anyway
+- topic: Two Users Edited the Same Order. The Second Save Silently Erased the First. rowversion or UPDLOCK?
+  track: sql
+  format: versus
+  notes: It opens with a support agent's address correction quietly overwritten by a warehouse update
+    a few seconds later, then pits optimistic concurrency (EF Core rowversion and DbUpdateConcurrencyException)
+    against pessimistic locking (UPDLOCK/HOLDLOCK), arguing that optimistic should be the default and
+    that locks only belong on short, high-contention hot rows such as inventory counters.
+  status: done
+  auto: true
+  done_on: '2026-11-02'
+  slug: rowversion-vs-updlock-lost-update-ef-core-sql-server
+- topic: Our Pipeline Had a Client Secret That Expired Every 12 Months. Workload Identity Federation Deleted
+    It.
+  track: azure
+  format: build-log
+  notes: It opens with every deployment failing on the morning a service principal secret quietly expired,
+    then walks through moving Azure DevOps and GitHub Actions service connections to OIDC workload identity
+    federation, with the trust config, the scoped role assignments and the gotchas; the stance is that
+    a long-lived secret in a CI pipeline is now indefensible.
+  status: done
+  auto: true
+  done_on: '2026-11-09'
+  slug: pipeline-client-secret-workload-identity-federation-azure-devops-github-actions
+- topic: We Passed a CustomerId Where an OrderId Belonged. The Compiler Shrugged. Strongly Typed IDs Wouldn't
+    Have.
+  track: design
+  format: deep-dive
+  notes: It opens with a refund issued against the wrong order because two Guid parameters were swapped
+    in a method call, then builds strongly typed IDs with readonly record structs, EF Core value converters,
+    JSON and route binding; the stance is that they pay for themselves in any domain with more than three
+    aggregates, despite the 'ceremony' objection.
+  status: done
+  auto: true
+  done_on: '2026-11-16'
+  slug: strongly-typed-ids-dotnet-ef-core-json-routes
+- topic: .NET 11 Shipped on November 10. It's STS. Should Your .NET 10 LTS Services Move to It?
+  track: csharp
+  format: news
+  notes: It opens with a team on .NET 10 LTS looking at the GA announcement and its two-year support window,
+    then argues that most production services should stay on LTS while new and short-lived services adopt
+    .NET 11, judging Runtime Async, EF Core 11 and ASP.NET Core async validation by what they're worth
+    after an upgrade rather than by how they look in a keynote demo.
+  status: done
+  auto: true
+  done_on: '2026-11-23'
+  slug: net-11-sts-vs-net-10-lts-same-end-date-should-you-move
+- topic: Page 1 Loads in 20ms. Page 5,000 Takes 9 Seconds. OFFSET vs Keyset Pagination.
+  track: sql
+  format: versus
+  notes: It opens with an admin grid that gets slower the deeper anyone pages and an export job that times
+    out, and argues that keyset pagination should be the default for any list that can grow, keeping OFFSET/FETCH
+    only for small, bounded result sets where users really need to jump to page N, with execution plans
+    and the EF Core code for both.
+  status: done
+  auto: true
+  done_on: '2026-11-30'
+  slug: offset-vs-keyset-pagination-sql-server-ef-core
+- topic: Azure Container Apps or App Service? We Moved an API Twice to Find Out.
+  track: azure
+  format: versus
+  notes: It opens with an ASP.NET Core API and background workers moved from App Service to Container
+    Apps and then partly back, and argues that App Service is still the right home for a plain web API
+    while Container Apps wins only when you need scale-to-zero, KEDA event scaling or several cooperating
+    containers, comparing cold starts, cost, deployment slots and networking.
+  status: done
+  auto: true
+  done_on: '2026-12-07'
+  slug: azure-container-apps-vs-app-service-web-api
+- topic: Our Distributed Trace Stopped at the Service Bus. OpenTelemetry Wasn't Broken. Our Propagation
+    Was.
+  track: devops
+  format: bug-hunt
+  notes: It opens with an Application Insights end-to-end transaction view that ends at the queue publish,
+    so a failed order shows up as two unrelated traces, then follows the missing traceparent through message
+    properties to the consumer and argues that you have to own context propagation across async boundaries
+    yourself instead of trusting auto-instrumentation.
+  status: done
+  auto: true
+  done_on: '2026-12-14'
+  slug: your-trace-dies-at-the-service-bus-opentelemetry-isnt-broken-propagation-is
+- topic: We Exposed Our Internal API to Copilot as an MCP Server in C#. Authorization Was the Hard Part.
+  track: ai
+  format: build-log
+  notes: It opens with a team wiring their order-lookup API into an MCP server so AI assistants can query
+    it, then walks through building it with the official C# MCP SDK, and argues that tool definitions
+    take an afternoon while the real work is per-user auth, read-only scoping and audit logging, which
+    is what stops an agent from becoming an unauthenticated admin console.
+  status: done
+  auto: true
+  done_on: '2026-12-15'
+  slug: exposing-your-api-to-copilot-over-mcp-authorization
+- topic: 'NemesIIS (CVE-2026-142748): A Crafted URL Can Run Code on Your .NET Framework App. Patch First,
+    Then Add the WAF Rule.'
+  track: azure
+  format: news
+  notes: Opens with the December 8 disclosure that a specially crafted request path can get ASP.NET dynamic
+    compilation on .NET Framework to run an unauthenticated attacker's code, and argues that teams must
+    patch and restart servers they host and update any third-party ASP.NET apps, treating the Front Door
+    and Application Gateway WAF rules as a stopgap that never replaces the patch.
+  status: pending
+  auto: true
+- topic: Our Health Check Said the Database Was Down, So Kubernetes Restarted Every Healthy Pod
+  track: aspnetcore
+  format: bug-hunt
+  notes: Opens with a 90-second SQL failover that turned into a 20-minute outage because the liveness
+    probe checked the database and the platform killed every replica together, and argues that liveness
+    should only answer whether the process is stuck while dependencies belong in readiness, using tagged
+    ASP.NET Core health checks.
+  status: pending
+  auto: true
+- topic: We Stopped Calling Database.Migrate() at Startup. Here's the Pipeline That Replaced It.
+  track: devops
+  format: build-log
+  notes: Opens with three replicas racing to apply the same EF Core migration during a rolling deploy
+    and one of them locking a table, then walks through building EF Core migration bundles, an idempotent
+    script review gate and expand/contract changes so schema and code ship separately without downtime.
+  status: pending
+  auto: true
+- topic: Who Changed This Row? Temporal Tables, CDC or Audit Triggers
+  track: sql
+  format: versus
+  notes: Opens with an auditor asking what a customer's credit limit was last March, and nobody can answer,
+    then compares temporal tables, change data capture and hand-written triggers on overhead, schema changes,
+    retention and recording who made the change, concluding that temporal tables should be the default
+    and CDC is only worth it when changes have to flow somewhere else.
+  status: pending
+  auto: true
+- topic: MediatR Went Commercial. Our 140 Handlers Didn't Need It Anyway.
+  track: design
+  format: versus
+  notes: Opens with a licence review that forced a team to count what MediatR actually did for them (mostly
+    one indirection and a few pipeline behaviors), then compares keeping it, swapping to a source-generated
+    alternative and plain injected handler classes with decorators, arguing that most teams should take
+    the plain classes and keep a mediator only where pipeline behaviors earn their keep.
+  status: pending
+  auto: true
