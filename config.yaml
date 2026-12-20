@@ -20,10 +20,14 @@ writer:
 article:
   default_format: deep-dive       # used when a topic has no format:
                                   # deep-dive | bug-hunt | build-log | versus | interview | news
+                                  # | contrarian | listicle | spot-the-bug  (the three best performers)
                                   # (shapes, lengths and visual counts live in autopilot/prompts.py → FORMATS)
   cta:                            # closing line, reproduced word for word; per format, with a default
     default: "Follow The Curly Brace for more backend war stories — no theory, only scars."
     interview: "Which question came up in your interview that isn't here? Drop it in the responses — I'll add it to the next revision with credit."
+    listicle: "Which one would you add to this list? Drop it in the responses — the best ones go into a follow-up, with credit."
+    contrarian: "Tell me I'm wrong in the responses — I read every one. And follow The Curly Brace for the next unpopular opinion."
+    spot-the-bug: "What was your first answer, before you scrolled? Be honest in the responses — and follow for the next one."
   lead_tags:                      # track -> first Medium tag
     csharp: Csharp
     aspnetcore: Aspnetcore
@@ -33,6 +37,13 @@ article:
     devops: Devops
     ai: Artificial Intelligence
     system-design: System Design
+    llm: LLM
+    cloud: Cloud Computing
+    kubernetes: Kubernetes
+    security: Cybersecurity
+    architecture: Software Architecture
+    career: Software Engineering
+    programming: Programming
 
 hosting:                          # where images live so Medium can pull them
   enabled: true
@@ -55,6 +66,11 @@ topics:
   medium_feed: https://medium.com/feed/@thecurlybrace   # new stories are added to published_file each run
   published_file: topics/published.yaml   # everything already on Medium (seed: run import-medium <export folder>)
   already_published: []           # extra subjects to avoid that are not on Medium
+
+virality:                         # reach: the article is written to be clicked, finished and followed
+  performance_file: topics/performance.yaml   # your real clap data; planner + writer copy the winners' patterns
+  min_score: 7                    # planner drops topics with a viral score (1-10) below this
+  launch_kit: true                # write launch-kit.md: headline lab, tags, publications, LinkedIn / X / Reddit posts
 
 queue_file: topics/queue.yaml
 output_dir: out

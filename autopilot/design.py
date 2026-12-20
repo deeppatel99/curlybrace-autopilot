@@ -285,6 +285,12 @@ def code_card(img, box, code, language="csharp", filename="Program.cs",
     ff = font("medium", 17)
     d.text(((x0 + x1) / 2 - ff.getlength(filename) / 2, y0 + 15), filename, font=ff, fill=MUTED)
 
+    # diff covers: lines starting with "- " / "+ " get red / green rows (great for before -> after)
+    raw_lines = code.replace("\t", "    ").rstrip("\n").split("\n")
+    marks = [ln[:2] if ln[:2] in ("- ", "+ ") else "" for ln in raw_lines]
+    is_diff = sum(1 for m in marks if m) >= max(2, len([l for l in raw_lines if l.strip()]) // 2)
+    if is_diff:
+        code = "\n".join(ln[2:] if m else ln for ln, m in zip(raw_lines, marks))
     lines = highlight(code, language)
     inner_w = x1 - x0 - 110
     inner_h = y1 - y0 - 52 - 50
@@ -303,10 +309,18 @@ def code_card(img, box, code, language="csharp", filename="Program.cs",
     for i, ln in enumerate(lines[:max_rows]):
         n = i + 1
         on = highlight_lines and highlight_lines[0] <= n <= highlight_lines[1]
+        mark = marks[i] if is_diff and i < len(marks) else ""
+        if mark:
+            col = RED if mark == "- " else GREEN
+            d.rectangle((x0 + 2, y - 4, x1 - 2, y + lh - 6), fill=_mix((13, 18, 42), col, 0.16))
+            d.rectangle((x0 + 2, y - 4, x0 + 7, y + lh - 6), fill=col)
         if on:
             d.rectangle((x0 + 2, y - 4, x1 - 2, y + lh - 6), fill=(40, 36, 92))
             d.rectangle((x0 + 2, y - 4, x0 + 7, y + lh - 6), fill=CYAN)
-        d.text((x0 + 24, y + 2), f"{n:>2}", font=gutter_f, fill=CYAN if on else (70, 82, 128))
+        if mark:
+            d.text((x0 + 30, y + 2), mark.strip(), font=gutter_f, fill=RED if mark == "- " else GREEN)
+        else:
+            d.text((x0 + 24, y + 2), f"{n:>2}", font=gutter_f, fill=CYAN if on else (70, 82, 128))
         x = x0 + 78
         for text, color in ln:
             if highlight_lines and not on:
@@ -333,19 +347,52 @@ def render_cover(spec: dict) -> Image.Image:
     y += 74
 
     title = spec.get("title", "Untitled")
-    tf = fit_font(title, "extrabold", left_w, 5, 74, 40)
-    y = draw_lines(d, (pad, y), wrap(title, tf, left_w), tf, TEXT, 1.12)
+    sub = spec.get("subtitle")
+    chips = [str(c)[:24] for c in (spec.get("chips") or [])][:7]
+    bottom = H - 130  # keep clear of the footer
+    # largest title size where title + subtitle (+ chip rows) still fit above the footer
+    size = 74
+    while True:
+        tf = font("extrabold", size)
+        t_lines = wrap(title, tf, left_w)
+        need = len(t_lines) * line_height(tf, 1.12) + 50
+        if sub:
+            sf = fit_font(sub, "medium", left_w, 3, 28, 20)
+            need += len(wrap(sub, sf, left_w)) * line_height(sf, 1.35)
+        if chips:
+            need += 26 + 56 * 2
+        if (len(t_lines) <= 4 and y + need <= bottom) or size <= 40:
+            break
+        size -= 2
+    y = draw_lines(d, (pad, y), t_lines, tf, TEXT, 1.12)
     y += 16
     accent_bar(d, pad, y, 160, 7)
     y += 34
-    sub = spec.get("subtitle")
     if sub:
         sf = fit_font(sub, "medium", left_w, 3, 28, 20)
-        draw_lines(d, (pad, y), wrap(sub, sf, left_w), sf, MUTED, 1.35)
+        y = draw_lines(d, (pad, y), wrap(sub, sf, left_w), sf, MUTED, 1.35)
+
+    if chips:  # struck-through labels: "the things this article argues against"
+        cf = font("semibold", 20)
+        x, cy = pad, y + 26
+        for c in chips:
+            cw = cf.getlength(c) + 40
+            if x + cw > pad + left_w:
+                x, cy = pad, cy + 56
+            if cy + 44 > bottom + 20:
+                break
+            d.rounded_rectangle((x, cy, x + cw, cy + 44), radius=22, fill=_mix(BG, PURPLE, 0.14),
+                                outline=_mix(BG, PURPLE, 0.5), width=2)
+            d.text((x + 20, cy + 9), c, font=cf, fill=TEXT)
+            d.line((x + 14, cy + 23, x + cw - 14, cy + 23), fill=RED, width=3)
+            x += cw + 12
 
     code = spec.get("code")
     if code:
-        code_card(img, (860, 130, 1520, 740), code, spec.get("language", "csharp"),
+        n = len(code.rstrip("\n").split("\n"))
+        ch = max(300, min(610, 52 + 60 + n * 52))  # card hugs short snippets instead of leaving a void
+        top = 435 - ch // 2
+        code_card(img, (860, top, 1520, top + ch), code, spec.get("language", "csharp"),
                   spec.get("filename", "Program.cs"), max_font=24)
     draw_footer(img, pad)
     return img
@@ -651,6 +698,48 @@ def render_revision(spec: dict) -> Image.Image:
     return img
 
 
+def render_scorecard(spec: dict) -> Image.Image:
+    """Before -> after -> win rows: the shareable summary of a listicle or contrarian article."""
+    W, pad = 1600, 70
+    rows = (spec.get("rows") or [])[:9]
+    heads = (spec.get("headers") or ["Before", "After", "Win"]) + ["", "", ""]
+    title = spec.get("title", "The scorecard")
+    rf, hf, wf = font("semibold", 26), font("bold", 18), font("bold", 19)
+    tmp = ImageDraw.Draw(Image.new("RGB", (W, 10)))
+    top = draw_header(tmp, title, W, pad, spec.get("kicker"))
+    sub = spec.get("subtitle")
+    if sub:
+        top += line_height(font("medium", 24), 1.3) + 8
+    rh, gap = 88, 16
+    H = top + 46 + len(rows) * (rh + gap) + 130
+    img = base_canvas(W, H, glow_seed=1)
+    d = ImageDraw.Draw(img)
+    y = draw_header(d, title, W, pad, spec.get("kicker"))
+    if sub:
+        d.text((pad, y - 14), sub, font=font("medium", 24), fill=MUTED)
+        y += line_height(font("medium", 24), 1.3) + 8
+    X = [pad + 28, pad + 560, W - pad - 330]
+    for i, c in enumerate([RED, GREEN, CYAN]):
+        d.text((X[i], y), heads[i].upper(), font=hf, fill=c)
+    y += 46
+    for r in rows:
+        rounded(d, (pad, y, W - pad, y + rh), fill=CARD, outline=BORDER, radius=14)
+        mid = y + rh // 2
+        before = str(r.get("before", ""))
+        after = str(r.get("after", ""))
+        bw = min(rf.getlength(before), X[1] - X[0] - 70)
+        d.text((X[0], mid - 16), before, font=rf, fill=_mix(TEXT, RED, 0.45))
+        d.line((X[0] - 4, mid + 1, X[0] + bw + 4, mid + 1), fill=_mix(BG, RED, 0.75), width=2)
+        d.text((X[1] - 50, mid - 18), "→", font=font("bold", 30), fill=MUTED)
+        d.text((X[1], mid - 16), after, font=rf, fill=_mix(TEXT, GREEN, 0.45))
+        win = str(r.get("win", ""))
+        if win:
+            pill(d, X[2], mid - 19, win, CYAN, 18)
+        y += rh + gap
+    draw_footer(img, pad)
+    return img
+
+
 # ── Animated GIFs ────────────────────────────────────────────────────────
 def _save_gif(frames: list[Image.Image], path: Path, durations: list[int]):
     # one shared palette built from every frame -> no colour flicker between frames
@@ -733,6 +822,7 @@ RENDERERS = {
     "table": render_table,
     "diagram": render_diagram,
     "revision": render_revision,
+    "scorecard": render_scorecard,
 }
 
 

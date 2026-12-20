@@ -1,7 +1,9 @@
 # Topic queue — the agent takes the first item with status: pending.
 # status: pending | done | skipped. Add new topics at the bottom.
-# track decides the lead tag: csharp, aspnetcore, design, sql, azure, devops, ai, system-design
-# format: deep-dive | bug-hunt | build-log | versus | interview | news (empty = config default)
+# track decides the lead tag: csharp, aspnetcore, design, sql, azure, devops, ai, llm, cloud, kubernetes,
+#   security, system-design, architecture, career, programming
+# format: contrarian | listicle | spot-the-bug | bug-hunt | deep-dive | versus | build-log | interview | news
+#   (empty = config default). Any topic works: AI, DevOps, cloud, careers, not only C#.
 # notes: your REAL experience becomes the opening story. auto: true = planner idea, never told as real
 
 - topic: 'Dependency Injection lifetimes: the captive dependency bug that leaks DbContext across requests'

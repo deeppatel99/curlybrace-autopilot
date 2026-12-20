@@ -1,0 +1,48 @@
+# What actually earned claps on medium.com/@thecurlybrace. The planner and the writer read this,
+# so new articles copy the PATTERN of the winners (never their topic) and avoid the losers' shape.
+# Update after each article has been live for ~2 weeks: claps / responses from the story's stats.
+# Snapshot: 2026-12-20, 142 followers, ~70 stories.
+
+winners:
+  - title: "I Deleted the Repository Pattern From Our Codebase. Here's What Happened."
+    claps: 249
+    responses: 21
+    pattern: confession + contrarian claim against a default practice, with real code
+  - title: 'The One C# Question That Filters Out 80% of "Senior" Developers'
+    claps: 164
+    responses: 9
+    pattern: challenge to the reader's ego around a 3-line snippet (spot the bug)
+  - title: The One C# 15 Keyword That Will Delete Your Result<T> Class
+    claps: 140
+    responses: 5
+    pattern: a new feature framed as killing something every reader has written
+  - title: "The Most Expensive 4 Lines of C# I've Ever Seen"
+    claps: 84
+    responses: 3
+    pattern: tiny snippet with a big, concrete cost
+  - title: Your Abstract Base Class Is Lying to the Compiler
+    claps: 60
+    pattern: a "Your X is ..." warning about everyday code
+  - title: Your OrderId Is Just a Guid. Nothing Stops You Passing a CustomerId.
+    claps: 60
+    pattern: everyday code with a hidden production risk
+
+losers:  # 0-2 claps each
+  - pattern: pure news or support-date posts (.NET 11 support dates, Azure Functions retirement)
+  - pattern: AI model / product news recaps (GPT-6 Astra, Jev)
+  - pattern: "\"which Azure service\" decision posts with no story or stake"
+  - pattern: launches of the author's own tools
+  - pattern: most parts of the long interview series (1-12 claps each); long series lose readers
+
+market:  # top stories on Medium's C# / .NET tags, December 2026
+  - "What Changed for .NET Developers in 2026: 7 Shifts... (401 claps): year-end numbered list"
+  - "Ports and Adapters, and the Mess in the Middle (323): architecture debate"
+  - "Stop Wrapping EF Core in a Repository Pattern (168): someone else's take on this author's winning topic"
+  - "Logging in .NET: Stop Logging Like It's 2015 (124) and 5 .NET HttpClient Tips (120): 'stop doing X' and tips lists"
+
+lessons:
+  - Contrarian, challenge and "stop doing X" shapes win; neutral explainers and news lose.
+  - Small real code in the first screen beats long setup.
+  - Fewer, stronger posts beat volume: about two a month.
+  - Responses drive reach: end with a question people genuinely want to answer.
+  - Publication placement (Level Up Coding, Stackademic, ITNEXT...) matters more than posting on the profile.

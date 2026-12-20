@@ -60,12 +60,21 @@ def run(cfg, item: dict | None = None, from_file: Path | None = None, mode: str 
                 log("Applying review fixes...")
                 raw_md = writer.fix(raw_md, review_md)
                 fixed = True
+    launch_kit = None
+    if writer and cfg.get("virality.launch_kit", True):
+        log("Writing the launch kit (headline lab, tags, publications, social posts)...")
+        try:
+            launch_kit = writer.distribution(raw_md)
+        except SystemExit as e:  # never lose a finished article over the launch kit
+            log(f"  ! launch kit skipped: {e}")
 
     # 2. Parse + render visuals ------------------------------------------
     art = art_mod.parse(raw_md, json_fixer=writer.fix_json if writer else None)
     out = cfg.out_dir / f"{date.today().isoformat()}-{art.slug}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "source.md").write_text(raw_md, encoding="utf-8")
+    if launch_kit:
+        (out / "launch-kit.md").write_text(launch_kit, encoding="utf-8")
     log(f"Rendering {len(art.assets)} visuals...")
     art_mod.render_all(art, out)
     warnings = art.warnings + art_mod.validate(art, cfg)
@@ -143,6 +152,9 @@ def run(cfg, item: dict | None = None, from_file: Path | None = None, mode: str 
                     next_steps.insert(0, step)
                     report = report.replace("## Format check", f"- [ ] {step}\n\n## Format check", 1)
         host.upload(None, host.remote_path(art.slug, "review.md"), f"review: {art.slug}", content=report.encode())
+        if launch_kit:
+            host.upload(None, host.remote_path(art.slug, "launch-kit.md"), f"launch kit: {art.slug}",
+                        content=launch_kit.encode())
         host.upload(None, host.remote_path(art.slug, "article.md"), f"article: {art.slug}",
                     content=art.to_markdown(use_urls=True).encode())
 
@@ -196,7 +208,12 @@ def _update_message(cfg, art, mode, result, review_md, fixed, warnings, next_ste
     if facts:
         todo.append(f"Confirm {facts} fact-checks in the " +
                     (f'<a href="{review_link}">review notes</a>' if review_link else "review notes"))
+    kit_link = (f"https://github.com/{host.repo}/blob/{host.branch}/{host.remote_path(art.slug, 'launch-kit.md')}"
+                if host and (cfg.out_dir / f"{date.today().isoformat()}-{art.slug}" / "launch-kit.md").exists() else None)
     todo += [f"Add tags: <code>{e(', '.join(art.tags))}</code>", "Publish 🚀"]
+    if kit_link:
+        todo.append(f'Share it: copy the posts from the <a href="{kit_link}">launch kit</a> '
+                    "(best headline, publications, LinkedIn / X / Reddit)")
     lines += ["", "👉 <b>Your turn</b> (about 15 min)"] + [f"{i}. {t}" for i, t in enumerate(todo, 1)]
 
     pending = [i for i in q.load(cfg.queue_file) if i.get("status", "pending") == "pending"]
@@ -253,6 +270,7 @@ def _report(art, mode, result, warnings, review_md, next_steps, writer) -> str:
     if writer:
         lines.append(f"- Claude usage: {writer.cost_estimate()}")
     lines += ["", "## Your checklist", ""] + [f"- [ ] {s}" for s in next_steps]
+    lines.append("- [ ] Use launch-kit.md: pick the headline, submit to a publication, post on LinkedIn / X / Reddit")
     lines += ["", "## Format check", ""] + ([f"- {w}" for w in warnings] or ["- All format checks passed."])
     lines += ["", "## AI reviewer report", "", review_md, ""]
     return "\n".join(lines)

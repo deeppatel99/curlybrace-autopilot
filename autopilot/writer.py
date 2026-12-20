@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from . import prompts, published
+from . import prompts, published, viral
 from .config import Settings
 
 
@@ -136,6 +136,8 @@ class Writer:
         series = item.get("series")
         system = fill(prompts.WRITER_BASE,
                       research=prompts.RESEARCH_ON if self.research else prompts.RESEARCH_OFF,
+                      viral=prompts.VIRAL_PLAYBOOK,
+                      performance=viral.performance_prompt(self.cfg),
                       published=published.as_prompt_list(published.load(self.cfg)),
                       format=fmt, guide=spec["guide"], cta=cta_for(self.cfg, fmt),
                       words_min=spec["words"][0], words_max=spec["words"][1],
@@ -150,6 +152,7 @@ class Writer:
             notes_label="Angle from the planner (an idea, not a real incident)" if item.get("auto")
                         else "Author's notes (real experience; use the details faithfully)",
             notes=item.get("notes") or "none",
+            headlines="; ".join(item.get("headlines") or []) or "none",
             series=(f"{series}. Next article in the series: {next_topic or 'not decided yet'}" if series
                     else "none (standalone article: no Coming next section)"),
         )
@@ -159,18 +162,48 @@ class Writer:
         import json as _json
 
         system = fill(prompts.TOPIC_SYSTEM,
+                      performance=viral.performance_prompt(self.cfg),
+                      research_hint=(" (use WebSearch and WebFetch: Medium tag pages such as "
+                                     "medium.com/tag/<tag>/recommended, Hacker News, Reddit and official release "
+                                     "notes from the last 30 days)") if self.research else "",
                       news_format=", news" if self.research else "",
                       news_rule=prompts.NEWS_RULE_ON if self.research else prompts.NEWS_RULE_OFF)
         user = (f"Already covered (do not repeat):\n- " + "\n- ".join(covered or ["(none)"]) +
                 f"\n\nPropose the next {n} topics, best first.")
-        raw = self._call(system, user, max_tokens=3000, research=self.research)
+        raw = self._call(system, user, max_tokens=6000, research=self.research)
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip())
         start, end = raw.find("["), raw.rfind("]")
         items = _json.loads(raw[start:end + 1])
-        return [{"topic": i["topic"], "track": i.get("track", ""),
-                 "format": i.get("format") if i.get("format") in prompts.FORMATS else "deep-dive",
-                 "notes": i.get("notes", ""), "status": "pending", "auto": True}
-                for i in items if i.get("topic")]
+        min_score = float(self.cfg.get("virality.min_score", 7))
+
+        def score(i):
+            try:
+                return float(i.get("viral_score", 0))
+            except (TypeError, ValueError):
+                return 0.0
+
+        keep = [i for i in items if i.get("topic") and score(i) >= min_score] or [i for i in items if i.get("topic")]
+        keep.sort(key=score, reverse=True)
+        out = []
+        for i in keep:
+            entry = {"topic": i["topic"], "track": i.get("track", ""),
+                     "format": i.get("format") if i.get("format") in prompts.FORMATS else "deep-dive",
+                     "notes": i.get("notes", ""), "status": "pending", "auto": True}
+            if i.get("headlines"):
+                entry["headlines"] = [str(h) for h in i["headlines"]][:3]
+            if i.get("viral_score") is not None:
+                entry["viral_score"] = score(i)
+            if i.get("why"):
+                entry["why"] = i["why"]
+            out.append(entry)
+        return out
+
+    def distribution(self, article_md: str) -> str:
+        """Launch kit: headline lab, tags, publications, timing and social posts."""
+        text = self._call(prompts.DISTRIBUTION_SYSTEM, "Write the launch kit for this article:\n\n" + article_md,
+                          max_tokens=8000, research=False)
+        i = text.find("# Launch kit")
+        return text[i:] if i > 0 else text
 
     def review(self, article_md: str, fmt: str) -> str:
         system = fill(prompts.REVIEWER_SYSTEM,

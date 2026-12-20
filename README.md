@@ -62,6 +62,20 @@ Each article ships with a `review.md` that holds the reviewer's verdict, the iss
 - **Human in the loop, by design.** The pipeline never publishes on its own. A Telegram update lists what was done, the fact-checks to confirm and what runs next, and a failed run sends an alert with a link to the logs.
 - **Resilient by default.** A broken visual spec is repaired by the model once and otherwise skipped with a warning. One bad image never kills a run, and uploads retry on transient GitHub errors.
 
+## Built for reach
+
+The goal is growth: articles that get clicked, read to the end and followed.
+
+- **Any topic, not only C#.** AI and LLMs, coding agents, DevOps, cloud, Kubernetes, security, system design, architecture and careers, each with its own lead tag. Code is written in whatever language fits the topic.
+- **Learns from real numbers.** [`topics/performance.yaml`](topics/performance.yaml) holds what actually earned claps on the publication and what flopped. The planner and the writer copy the winners' patterns, never their topics. Update it every couple of weeks.
+- **Viral topic planner.** It looks at Medium tag pages, Hacker News, Reddit and release notes from the last 30 days, scores every idea 1 to 10 on stakes, curiosity, reach, timeliness, debate and fit, drops anything under 7 (`virality.min_score`), and gives three headline options per topic.
+- **Three formats that perform best here.** `contrarian` (stop doing X, fairly argued), `listicle` (N habits or mistakes, with an open loop, a mid-article pause and a scorecard) and `spot-the-bug` (one snippet, one question, commit before you scroll).
+- **A reach playbook in every prompt.** Proven title patterns, a scene or snippet in the first three lines, open loops that are paid off, something that re-earns attention every ~300 words, skimmable bold rules and an ending that makes following the obvious next step. The reviewer scores the title and hook and rewrites them when they're weak.
+- **Clickable visuals.** Covers can show a red/green diff (`- ` / `+ ` lines) and struck-through chips for the things the article argues against, and a new `scorecard` asset gives a shareable before → after → win summary.
+- **Launch kit with every article.** `launch-kit.md` has a 10-option headline lab scored for click pull and honesty, subtitle options, the 5 tags, which publications to submit to, the best time to publish, a LinkedIn post, an X thread, a Reddit post and a first-48-hours checklist.
+
+The trust rules still win over all of this: no invented incidents, numbers or quotes, and a first-person story only when your own notes in the queue give it.
+
 ## How it works
 
 ```mermaid
