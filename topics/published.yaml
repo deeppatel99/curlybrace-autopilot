@@ -1,6 +1,16 @@
 # Articles already live on Medium (newest first). Kept current from the RSS feed.
 # The planner never repeats these; the writer links related ones.
 
+- date: '2026-12-20'
+  title: I Quit 7 C# Habits in 2026. My Pull Requests Have Never Been Shorter.
+  subtitle: A Guid nearly refunded the wrong customer. A client secret expired at 2 a.m. And one new C# 15 keyword deleted
+    a class I’d copied into…
+  url: https://medium.com/@thecurlybrace/i-quit-7-c-habits-in-2026-my-pull-requests-have-never-been-shorter-8c7452664357
+- date: '2026-12-15'
+  title: Exposing Your API to Copilot Over MCP Takes an Afternoon. Authorization Doesn’t.
+  subtitle: 'A C# build log for a read-only order-lookup MCP server: per-user tokens, scoping that can’t be bypassed, an audit
+    trail, and why your…'
+  url: https://medium.com/@thecurlybrace/exposing-your-api-to-copilot-over-mcp-takes-an-afternoon-authorization-doesnt-e6e238dc2184
 - date: '2026-12-08'
   title: Your Web API Doesn’t Need Container Apps. App Service Is Still Its Home.
   subtitle: Container Apps earns its place with scale-to-zero, queue-driven scaling and independently scaled services.
