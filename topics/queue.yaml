@@ -167,8 +167,10 @@
     probe checked the database and the platform killed every replica together, and argues that liveness
     should only answer whether the process is stuck while dependencies belong in readiness, using tagged
     ASP.NET Core health checks.
-  status: pending
+  status: done
   auto: true
+  done_on: '2026-12-28'
+  slug: liveness-probe-checks-database-restarts-every-healthy-pod
 - topic: We Stopped Calling Database.Migrate() at Startup. Here's the Pipeline That Replaced It.
   track: devops
   format: build-log

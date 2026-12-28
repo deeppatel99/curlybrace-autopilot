@@ -1,6 +1,11 @@
 # Articles already live on Medium (newest first). Kept current from the RSS feed.
 # The planner never repeats these; the writer links related ones.
 
+- date: '2026-12-21'
+  title: Your WAF Rule Won’t Save You From NemesIIS. A Patch and a Real Reboot Will.
+  subtitle: CVE-2026–142748 lets a crafted URL path become compiled code on .NET Framework. Here is what to patch, how to
+    check it worked, and why…
+  url: https://medium.com/@thecurlybrace/your-waf-rule-wont-save-you-from-nemesiis-a-patch-and-a-real-reboot-will-79af5d48186e
 - date: '2026-12-20'
   title: I Quit 7 C# Habits in 2026. My Pull Requests Have Never Been Shorter.
   subtitle: A Guid nearly refunded the wrong customer. A client secret expired at 2 a.m. And one new C# 15 keyword deleted
