@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Your Liveness Probe Checks the Database. One Failover Restarts Every Healthy Pod.</title>
+<meta name="description" content="How a 90-second SQL failover becomes a 20-minute outage, the two-endpoint fix, and the places the same bug hides afterwards.">
+<style>
+body{max-width:740px;margin:40px auto;padding:0 20px;font:19px/1.65 Georgia,serif;color:#1a1a1a;background:#fff}
+h1{font:700 40px/1.2 -apple-system,Segoe UI,Inter,sans-serif;margin:0 0 8px}
+h2{font:700 26px/1.3 -apple-system,Segoe UI,Inter,sans-serif;margin:40px 0 10px}
+h2.sub{font-weight:400;color:#6b6b6b;font-size:22px;margin-top:0}
+img{max-width:100%;height:auto;display:block;margin:28px auto;border-radius:6px}
+pre{background:#f4f4f4;padding:16px;overflow:auto;border-radius:4px;font-size:15px;line-height:1.5}
+code{font-family:Menlo,Consolas,monospace;font-size:.88em}
+blockquote{border-left:3px solid #1a1a1a;margin:0;padding-left:20px;font-style:italic}
+hr{border:0;text-align:center;margin:36px 0}hr:after{content:"...";letter-spacing:.6em;color:#999}
+.banner{font:14px/1.5 -apple-system,Segoe UI,sans-serif;background:#fff7d6;border:1px solid #e6d27a;padding:12px 16px;border-radius:6px;margin-bottom:30px;user-select:none;-webkit-user-select:none}
+.banner button{font:600 16px -apple-system,Segoe UI,sans-serif;background:#1a8917;color:#fff;border:0;border-radius:20px;padding:10px 22px;cursor:pointer;margin-right:12px}
+.banner a{color:#1a1a1a}
+</style></head><body>
+<div class="banner">
+<button id="copy" onclick="copyArticle()">Copy article</button>
+<a href="https://medium.com/new-story" target="_blank" rel="noopener">Open a new Medium story &#8599;</a>
+<div id="msg" style="margin-top:8px">Copies title, text, images, GIFs and code. Then paste into the new story.</div>
+</div>
+<script>
+function copyArticle() {
+  var a = document.querySelector('article'), sel = getSelection(), r = document.createRange();
+  var msg = function (t) { document.getElementById('msg').textContent = t; };
+  var done = 'Copied! Paste it into the new Medium story (Ctrl+V, or long-press then Paste on mobile).';
+  r.selectNodeContents(a); sel.removeAllRanges(); sel.addRange(r);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  sel.removeAllRanges();
+  if (ok) return msg(done);
+  if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([a.innerHTML], {type: 'text/html'}),
+      'text/plain': new Blob([a.innerText], {type: 'text/plain'})
+    })]).then(function () { msg(done); }, function () { msg('Copy was blocked. Select the article and copy it manually.'); });
+  } else msg('Copy is not supported here. Select the article and copy it manually.');
+}
+</script>
+<article>
+<h1>Your Liveness Probe Checks the Database. One Failover Restarts Every Healthy Pod.</h1>
+<h2 class="sub">How a 90-second SQL failover becomes a 20-minute outage, the two-endpoint fix, and the places the same bug hides afterwards.</h2>
+<p><img alt="Your Liveness Probe Checks the Database. One Failover Restarts Every Healthy Pod." src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/liveness-probe-checks-database-restarts-every-healthy-pod/images/01-cover.png" /></p>
+<p>It's 2:14 a.m. The database fails over to its replica.</p>
+<p>Ninety seconds later it's back, exactly as designed.</p>
+<p>Your API is not back. Six pods, all in <code>CrashLoopBackOff</code>. Your code has no bug, your nodes are fine, and the database has been healthy for a quarter of an hour.</p>
+<p>So who keeps killing the pods?</p>
+<p>This is a reconstruction, not a postmortem: no real company, and the timings are illustrative. But the configuration behind it is common, and there's a fair chance it's in your cluster now.</p>
+<h2>The symptom: everything died at once</h2>
+<p>Here is what the on-call engineer sees:</p>
+<pre>NAME                   READY   STATUS             RESTARTS<br>api-7c9f6d5b8-2xkqp    0/1     CrashLoopBackOff   7<br>api-7c9f6d5b8-8mwzt    0/1     CrashLoopBackOff   7<br>api-7c9f6d5b8-f4j7n    0/1     CrashLoopBackOff   7<br>api-7c9f6d5b8-k9rvd    0/1     CrashLoopBackOff   7<br>api-7c9f6d5b8-pl2hs    0/1     CrashLoopBackOff   7<br>api-7c9f6d5b8-zt6bc    0/1     CrashLoopBackOff   7</pre>
+<p>Look at the last column before you read on. Six pods, the same restart count. Real crashes are rarely that well coordinated.</p>
+<h2>Three reasonable guesses, all wrong</h2>
+<p><strong>A bad deploy.</strong> <code>CrashLoopBackOff</code> usually means the app can't start. But nothing has shipped since the afternoon, and rolling back changes nothing.</p>
+<p><strong>Memory.</strong> Kubernetes kills containers that exceed their memory limit. But the last termination reason isn't <code>OOMKilled</code>, and memory was flat.</p>
+<p><strong>The database.</strong> Closest, and the most misleading. The logs are full of SQL errors, so someone checks the database. It's up. It accepts connections. The team moves on.</p>
+<p>That third guess names the trigger, but not the killer.</p>
+<h2>The clue is in the events, not the logs</h2>
+<p><code>kubectl logs --previous</code> shows an app that was running and then received a polite request to shut down. No unhandled exception.</p>
+<p><code>kubectl describe pod</code> shows who asked:</p>
+<pre>Warning  Unhealthy  Liveness probe failed: HTTP probe failed with statuscode: 503<br>Normal   Killing    Container api failed liveness probe, will be restarted</pre>
+<p>If the check hangs instead of failing fast, the event reports a timeout rather than a 503. Same cause.</p>
+<p>The app never crashed. <strong>Kubernetes killed it because the app honestly reported that something else was broken.</strong></p>
+<h2>The root cause is two lines that look like good practice</h2>
+<pre>builder.Services.AddHealthChecks()<br>    .AddDbContextCheck&lt;OrdersDb&gt;();<br>&nbsp;<br>app.MapHealthChecks(&quot;/healthz&quot;);</pre>
+<p>By default, <code>MapHealthChecks</code> runs every registered check, and an <code>Unhealthy</code> result returns HTTP 503. Then the manifest points both probes at that one URL, with default timings and no <code>startupProbe</code>:</p>
+<pre>livenessProbe:<br>  httpGet: { path: /healthz, port: 8080 }<br>readinessProbe:<br>  httpGet: { path: /healthz, port: 8080 }</pre>
+<p>The trouble is that the two probes ask different questions.</p>
+<p>Think of a restaurant whose supplier's truck is late. Readiness asks, "Can we take orders right now?" Liveness asks, "Is the cook conscious?" With one shared endpoint, a late truck gets every cook fired. The replacements arrive, find no ingredients, and are fired too.</p>
+<p><img alt="Two probes, two questions" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/liveness-probe-checks-database-restarts-every-healthy-pod/images/02-diagram-compare-1.png" /></p>
+<h2>Why 90 seconds turns into 20 minutes</h2>
+<p>The <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Kubernetes probe defaults</a> are a check every 10 seconds, a 1-second timeout and 3 failures in a row. So each pod gets roughly 30 seconds of database trouble before it's killed.</p>
+<p>Every replica shares the same database and the same 10-second period. They all fail within about 10 seconds of each other. Your redundancy was real, right up to the moment one shared check removed it.</p>
+<p>Then comes the slow part. When containers keep exiting, the kubelet <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">waits longer before each restart</a>: 10s, 20s, 40s, and so on, capped at 5 minutes by default.</p>
+<p><img alt="One failover, minute by minute (illustrative)" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/liveness-probe-checks-database-restarts-every-healthy-pod/images/03-table-1.png" /></p>
+<p>The row at 2:00 is the cruel one. The database is healthy, but six cold pods arrive together, along with every client that was retrying. A connection check that normally takes milliseconds only has to take longer than one second, three times running, to trigger another round.</p>
+<p>On its own, the backoff would cost you a few minutes. It reaches 20 when restarted pods keep failing: the first pod back takes the traffic of six, its connection check passes one second, and with no startup probe a slow cold start counts as failure too. Each extra round makes the next wait longer.</p>
+<p>Failovers aren't exotic, either. Microsoft says most Azure SQL reconfigurations <a href="https://learn.microsoft.com/en-us/azure/azure-sql/database/troubleshoot-common-connectivity-issues">finish in less than 60 seconds</a> and tells you to build for them. Thirty seconds of patience isn't enough.</p>
+<h2>The fix is almost insultingly simple</h2>
+<p>Two endpoints. Tag the dependency checks, and let liveness run none of them.</p>
+<p>This is a complete <code>Program.cs</code>. It requires .NET 8 or later (C# 12), plus the <code>Microsoft.EntityFrameworkCore.SqlServer</code> and <code>Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore</code> packages:</p>
+<pre>using Microsoft.AspNetCore.Diagnostics.HealthChecks;<br>using Microsoft.EntityFrameworkCore;<br>&nbsp;<br>var builder = WebApplication.CreateBuilder(args);<br>&nbsp;<br>builder.Services.AddDbContext&lt;OrdersDb&gt;(options =&gt;<br>    options.UseSqlServer(builder.Configuration.GetConnectionString(&quot;Orders&quot;)));<br>&nbsp;<br>builder.Services.AddHealthChecks()<br>    .AddDbContextCheck&lt;OrdersDb&gt;(tags: [&quot;ready&quot;]);<br>&nbsp;<br>var app = builder.Build();<br>&nbsp;<br>// Runs no checks. If the process can answer, it is alive.<br>app.MapHealthChecks(&quot;/healthz/live&quot;, new HealthCheckOptions<br>{<br>    Predicate = _ =&gt; false<br>});<br>&nbsp;<br>// Runs only the checks tagged &quot;ready&quot;.<br>app.MapHealthChecks(&quot;/healthz/ready&quot;, new HealthCheckOptions<br>{<br>    Predicate = check =&gt; check.Tags.Contains(&quot;ready&quot;)<br>});<br>&nbsp;<br>app.Run();<br>&nbsp;<br>public class OrdersDb(DbContextOptions&lt;OrdersDb&gt; options) : DbContext(options);</pre>
+<p><code>Predicate = _ =&gt; false</code> looks like a mistake. It isn't: with no checks to run, the result is always <code>Healthy</code>, and it's the pattern in <a href="https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks">Microsoft's own docs</a>. A 200 still proves the server accepted a request and had a thread to answer it.</p>
+<p>Now point each probe at its own path:</p>
+<pre>startupProbe:<br>  httpGet: { path: /healthz/live, port: 8080 }<br>  periodSeconds: 2<br>  failureThreshold: 30   # up to 60s to start<br>livenessProbe:<br>  httpGet: { path: /healthz/live, port: 8080 }<br>  periodSeconds: 10<br>  timeoutSeconds: 3<br>  failureThreshold: 6    # about 60s of silence before a restart<br>readinessProbe:<br>  httpGet: { path: /healthz/ready, port: 8080 }<br>  periodSeconds: 5<br>  timeoutSeconds: 3<br>  failureThreshold: 3</pre>
+<p>Treat these numbers as a starting point. The principle is that <strong>readiness should be quick to react and liveness slow to anger.</strong> Being unready costs you a few seconds. A restart costs you a warm process.</p>
+<h2>Prove it: break the database on purpose</h2>
+<p>If your test cluster runs its own SQL Server as a deployment, take it away and watch. Check first that it has a persistent volume: without one, scaling to zero loses the <code>Orders</code> database, and readiness won't recover until you recreate it.</p>
+<pre>kubectl scale deployment/sqlserver --replicas=0<br>kubectl get pods -w</pre>
+<p>Keep it down for at least three minutes. The new liveness probe takes about 60 seconds to give up, so a shorter test proves nothing.</p>
+<p>You want <code>READY</code> to fall to <code>0/1</code> while <code>RESTARTS</code> doesn't move. Bring SQL Server back, and once it accepts connections the pods should return within a probe or two.</p>
+<p>Then lock it in with a test, so nobody "simplifies" the endpoints next year. This uses xUnit and <code>Microsoft.AspNetCore.Mvc.Testing</code>:</p>
+<pre>using System.Net;<br>using Microsoft.AspNetCore.Hosting;<br>using Microsoft.AspNetCore.Mvc.Testing;<br>using Xunit;<br>&nbsp;<br>public class ProbeTests<br>{<br>    [Fact]<br>    public async Task Dead_database_makes_us_unready_not_dead()<br>    {<br>        await using var factory = new WebApplicationFactory&lt;Program&gt;()<br>            .WithWebHostBuilder(b =&gt; b.UseSetting(<br>                &quot;ConnectionStrings:Orders&quot;,<br>                &quot;Server=127.0.0.1,1;Database=x;User Id=x;Password=x&quot;));<br>&nbsp;<br>        var client = factory.CreateClient();<br>&nbsp;<br>        var live = await client.GetAsync(&quot;/healthz/live&quot;);<br>        var ready = await client.GetAsync(&quot;/healthz/ready&quot;);<br>&nbsp;<br>        Assert.Equal(HttpStatusCode.OK, live.StatusCode);<br>        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);<br>    }<br>}</pre>
+<p>Nothing should be listening on port 1, so the connection fails. On .NET 8 and 9, add <code>public partial class Program;</code> to the end of <code>Program.cs</code> so the test project can see it.</p>
+<h2>Three ways this will still surprise you</h2>
+<p><strong>Your startup code can do the same damage.</strong> If you run migrations or load reference data before <code>app.Run()</code>, a dead database makes the process exit by itself. No probe required.</p>
+<p>The same goes for background workers. Since .NET 6, an unhandled exception in a <code>BackgroundService</code> <a href="https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/6.0/hosting-exception-handling">stops the whole host by default</a>. One polling loop without a <code>try/catch</code> around its query, and a failover takes down every replica again.</p>
+<p><strong>Blocking code brings the database back into liveness.</strong> If requests block threads while waiting on slow SQL, the thread pool can run dry, and then even an empty health check can't answer in time. (I covered that failure in <a href="https://medium.com/@thecurlybrace/one-innocent-line-result-froze-my-entire-api-i-was-blocking-async-without-knowing-it-8be867b6f4fd">One Innocent Line (.Result) Froze My Entire API</a>.) That's another reason for a patient <code>failureThreshold</code>.</p>
+<p><strong>EF Core retries apply to the check too.</strong> With the SQL Server provider, the default <code>DbContext</code> check goes through EF's execution strategy. If you've turned on <code>EnableRetryOnFailure</code>, the check may still be retrying when the probe times out. Even without it, EF Core's SQL Server existence check retries some connection errors itself, so don't assume the check fails fast. That's harmless in readiness. In liveness, it's one more way to get killed.</p>
+<h2>The honest part: readiness isn't free either</h2>
+<p>Move the database check to readiness, and a full database outage still makes every pod unready together. The Service has nowhere to send traffic, so callers get an error from your ingress instead of from your app.</p>
+<p>You haven't prevented the outage. You've made it last as long as the database problem, instead of ten times longer.</p>
+<p>So be strict about what earns the <code>ready</code> tag. If most of your endpoints work without the database, leave it out: keep the pods in rotation and let the affected endpoints fail fast. An optional dependency, such as a recommendations service, should never be able to empty your load balancer.</p>
+<p><strong>And don't copy this rule to Azure App Service unchanged.</strong> Its Health check takes a single path, and Microsoft <a href="https://learn.microsoft.com/en-us/azure/app-service/monitor-instances-health-check">recommends that the path does check critical components</a> such as your database. The consequences are far gentler: if all instances are unhealthy, none are removed from the load balancer, and an instance is only replaced after an hour of failures. Same words, different trigger finger. (If you're still choosing between the two worlds, I argued <a href="https://medium.com/@thecurlybrace/your-web-api-doesnt-need-container-apps-app-service-is-still-its-home-7d670f8ff26b">App Service is still the home for most Web APIs</a>.)</p>
+<p><img alt="Probe Cheat Sheet" src="https://raw.githubusercontent.com/deeppatel99/curlybrace-autopilot/main/posts/liveness-probe-checks-database-restarts-every-healthy-pod/images/04-revision.png" /></p>
+<blockquote>If a restart can't fix it, your liveness probe has no business checking it.</blockquote>
+<p>Open your deployment manifest today and compare the two probe paths. If they match, find out what that endpoint checks before your next failover does.</p>
+<p>Now the part people argue about: should the database be in your readiness probe at all, or should pods stay in rotation and fail fast? I say include it only when nothing works without it. Tell me where I'm wrong.</p>
+<p><strong>Follow The Curly Brace for more backend war stories — no theory, only scars.</strong></p>
+</article></body></html>
